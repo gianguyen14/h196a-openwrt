@@ -5,6 +5,7 @@ Dự án đang phát triển bản cài qua trang cập nhật của firmware g�
 - [Mục tiêu và tiêu chí phát hành](goal.md)
 - [Phân tích firmware gốc và khả năng port](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
 - [Bằng chứng R0 và giới hạn mô phỏng](docs/R0-evidence.md)
+- [Phân tích sâu vmlinux/rootfs gốc và giả lập QEMU-ARM (cspd + fw_flashing)](docs/Stock-forensics-and-QEMU-evidence.md)
 
 ## R0 — kiểm tra biên dịch
 
