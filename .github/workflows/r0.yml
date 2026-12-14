@@ -1,0 +1,41 @@
+name: H196A V9 R0 compile check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'r0/**'
+      - 'scripts/prepare-r0.sh'
+      - 'scripts/check-r0.py'
+      - '.github/workflows/r0.yml'
+permissions:
+  contents: read
+jobs:
+  initramfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bison flex libncurses-dev libssl-dev \
+            python3 python3-setuptools rsync unzip zlib1g-dev file wget gawk \
+            gettext xsltproc device-tree-compiler
+      - name: Prepare pinned OpenWrt checkout
+        run: bash scripts/prepare-r0.sh "$RUNNER_TEMP/openwrt"
+      - name: Compile RAM-only profile
+        run: |
+          cd "$RUNNER_TEMP/openwrt"
+          make -j8 download
+          make -j"$(nproc)" || make -j1 V=s
+      - name: Check initramfs structure and board identity
+        run: |
+          out="$RUNNER_TEMP/openwrt/bin/targets/sanechips/generic"
+          python3 scripts/check-r0.py "$out"/*-zte_zxhn-h196a-v9-initramfs.zImage
+          if find "$out" -type f \( -iname '*sysupgrade*' -o -iname '*factory*' \) | grep -q .; then
+            echo "Unexpected flash image in R0"
+            exit 1
+          fi

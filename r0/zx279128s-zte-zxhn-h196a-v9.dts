@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/dts-v1/;
+#include "zte/zx279128s.dtsi"
+
+/ {
+	model = "ZTE ZXHN H196A V9 (R0 UART)";
+	compatible = "zte,zxhn-h196a-v9", "zte,zx279128s";
+
+	aliases {
+		serial0 = &serial0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x40000000 0x08000000>;
+	};
+};
+
+&serial0 { status = "okay"; };
+
+/* Keep unverified board wiring and storage offline during bring-up. */
+&serial1 { status = "disabled"; };
+&gmac { status = "disabled"; };
+&mdio { status = "disabled"; };
+&spifc { status = "disabled"; };
+&pcie0 { status = "disabled"; };
+&pcie1 { status = "disabled"; };
+&usb { status = "disabled"; };
+&gpio0 { status = "disabled"; };
+&gpio1 { status = "disabled"; };
+&gpio2 { status = "disabled"; };
+&gpio3 { status = "disabled"; };
+&gpio4 { status = "disabled"; };
+&gpio5 { status = "disabled"; };
