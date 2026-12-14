@@ -1,0 +1,30 @@
+From: H196A OpenWrt Port
+Subject: [PATCH] mtd: parsers: add ZTE ZX279128S dual-slot partition parser
+
+Wire zte_dualslot.c into drivers/mtd/parsers Kconfig and Makefile.
+---
+ drivers/mtd/parsers/Kconfig  | 8 ++++++++
+ drivers/mtd/parsers/Makefile | 1 +
+ 2 files changed, 9 insertions(+)
+
+--- a/drivers/mtd/parsers/Kconfig
++++ b/drivers/mtd/parsers/Kconfig
+@@ -240,3 +240,11 @@ config MTD_ROUTERBOOT_PARTS
+ 	 flash, some of which are fixed and some of which are located at
+ 	 variable offsets. This parser handles both cases via properly
+ 	 formatted DTS.
++
++config MTD_ZTE_DUALSLOT_PARTS
++	bool "ZTE ZX279128S dual-slot flash partition parser"
++	depends on MTD && OF
++	select CRC32
++	help
++	  Partition parser for ZTE ZX279128S dual-bank SPI-NAND routers
++	  such as the ZXHN H196A V9.
+--- a/drivers/mtd/parsers/Makefile
++++ b/drivers/mtd/parsers/Makefile
+@@ -17,3 +17,4 @@ obj-$(CONFIG_MTD_SHARPSL_PARTS)		+= shar
+ obj-$(CONFIG_MTD_REDBOOT_PARTS)		+= redboot.o
+ obj-$(CONFIG_MTD_QCOMSMEM_PARTS)	+= qcomsmempart.o
+ obj-$(CONFIG_MTD_ROUTERBOOT_PARTS)		+= routerbootpart.o
++obj-$(CONFIG_MTD_ZTE_DUALSLOT_PARTS)	+= zte_dualslot.o

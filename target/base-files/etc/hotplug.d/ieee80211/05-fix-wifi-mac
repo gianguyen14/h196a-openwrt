@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+[ "$ACTION" = add ] || exit 0
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || exit 0
+
+offset=""
+case "$(cat "/sys${DEVPATH}/device/modalias" 2>/dev/null)" in
+pci:v000014C3d00007603*) offset=2 ;;
+pci:v000014C3d00007663*|pci:v000014C3d00007613*) offset=3 ;;
+*) exit 0 ;;
+esac
+
+base_mac=$(mtd_get_mac_binary tag 0x1e)
+case "$base_mac" in
+""|00:00:00:00:00:00|ff:ff:ff:ff:ff:ff) exit 0 ;;
+esac
+[ "$((0x${base_mac%%:*} & 1))" -eq 0 ] || exit 0
+
+macaddr_setbit_la "$(macaddr_add "$base_mac" "$offset")" > \
+	"/sys${DEVPATH}/macaddress"

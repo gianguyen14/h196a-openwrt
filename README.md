@@ -6,6 +6,22 @@ Dự án đang phát triển bản cài qua trang cập nhật của firmware g�
 - [Phân tích firmware gốc và khả năng port](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
 - [Bằng chứng R0 và giới hạn mô phỏng](docs/R0-evidence.md)
 - [Phân tích sâu vmlinux/rootfs gốc và giả lập QEMU-ARM (cspd + fw_flashing)](docs/Stock-forensics-and-QEMU-evidence.md)
+- [Bằng chứng biên dịch đầy đủ và kiểm định T0–T4](docs/Build-and-Verification-Evidence.md)
+
+## Build đầy đủ H196A V9 (LuCI + Wi-Fi 2,4/5 GHz + ảnh factory nạp qua web gốc)
+
+Ảnh factory sinh ra vẫn đang ở giai đoạn **đạt kiểm định tự động T0–T4 (kể cả giả lập `/bin/cspd` và `/bin/fw_flashing` gốc dưới QEMU-ARM), chưa thử trên bo H196A V9 thật**.
+
+```sh
+bash scripts/prepare-h196a.sh ../openwrt-h196a [/duong/dan/toi/stock_V9.0.0C8_VN1.bin]
+make -C ../openwrt-h196a -j8 download
+make -C ../openwrt-h196a -j"$(nproc)"
+```
+
+Đầu ra nằm tại `../openwrt-h196a/bin/targets/sanechips/generic/`:
+- `*-zte_zxhn-h196a-v9-squashfs-factory.bin` — ảnh nạp qua web ZTE gốc (`signlen=0`, `V9.0.0C9_OWRT`)
+- `*-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` — ảnh nâng cấp nội bộ trong OpenWrt
+- `*-zte_zxhn-h196a-v9-initramfs.uImage` — ảnh khởi động RAM qua U-Boot TFTP (`0x44008000`)
 
 ## R0 — kiểm tra biên dịch
 

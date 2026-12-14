@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+[ -e "/lib/firmware/$FIRMWARE" ] && exit 0
+
+. /lib/functions.sh
+. /lib/functions/caldata.sh
+
+zte_h196a_caldata_from_wifi_mtd() {
+	local expected_id="$1" expected_len="$2" fallback="$3"
+	local part dir=/tmp/wifi-caldata f id found=""
+
+	part=$(find_mtd_part wifi)
+	if [ -n "$part" ]; then
+		mkdir -p "$dir"
+		if mount -t jffs2 -o ro "$part" "$dir" 2>/dev/null; then
+			for f in "$dir"/* "$dir"/*/*; do
+				[ -f "$f" ] || continue
+				id=$(hexdump -v -n 2 -e '2/1 "%02x"' "$f" 2>/dev/null)
+				if [ "$id" = "$expected_id" ]; then
+					found="$f"
+					break
+				fi
+			done
+			if [ -n "$found" ]; then
+				caldata_from_file "$found" 0x0 "$expected_len"
+				umount "$dir"
+				rmdir "$dir"
+				return 0
+			fi
+			umount "$dir"
+		fi
+		rmdir "$dir" 2>/dev/null
+	fi
+
+	# Fallback to owner-supplied stock base EEPROM if staged offline at build time.
+	if [ -n "$fallback" ] && [ -f "$fallback" ]; then
+		id=$(hexdump -v -n 2 -e '2/1 "%02x"' "$fallback" 2>/dev/null)
+		if [ "$id" = "$expected_id" ]; then
+			caldata_from_file "$fallback" 0x0 "$expected_len"
+			return 0
+		fi
+	fi
+
+	return 1
+}
+
+board=$(board_name)
+[ "$board" = "zte,zxhn-h196a-v9" ] || exit 0
+
+case "$FIRMWARE" in
+mediatek/mt7603_eeprom.bin)
+	zte_h196a_caldata_from_wifi_mtd "0376" 0x200 "/lib/firmware/mediatek/h196a-stock-mt7603.bin"
+	;;
+mediatek/mt7663_eeprom.bin|mediatek/mt7613_eeprom.bin)
+	zte_h196a_caldata_from_wifi_mtd "6376" 0x600 "/lib/firmware/mediatek/h196a-stock-mt7613.bin"
+	;;
+esac

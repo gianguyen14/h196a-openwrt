@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Safely switch boot back to the untouched stock firmware in peer_slot.
+
+set -eu
+
+. /lib/functions.sh
+
+INNER_MAGIC="333333336666666699999999cccccccc"
+EBS=$((0x20000))
+
+peer_idx=$(find_mtd_index peer_slot)
+hdr_idx=$(find_mtd_index header)
+
+if [ -z "$peer_idx" ] || [ -z "$hdr_idx" ]; then
+	echo "ERROR: peer_slot or header partition missing; refusing to switch" >&2
+	exit 1
+fi
+
+peer_dev="/dev/mtd${peer_idx}"
+peer_size=$(cat "/sys/class/mtd/mtd${peer_idx}/size")
+off=0
+found=0
+while [ "$off" -lt "$peer_size" ]; do
+	magic=$(dd if="$peer_dev" bs=1 skip=$((off + 0xf4)) count=16 2>/dev/null | hexdump -v -e '16/1 "%02x"')
+	if [ "$magic" = "$INNER_MAGIC" ]; then
+		found=1
+		echo "Verified valid stock ZTE header in peer_slot at offset $(printf '0x%x' "$off")."
+		break
+	fi
+	off=$((off + EBS))
+done
+
+if [ "$found" -ne 1 ]; then
+	echo "ERROR: no valid ZTE header found in peer_slot; refusing to erase OpenWrt header!" >&2
+	exit 1
+fi
+
+echo "Erasing active OpenWrt slot header (mtd${hdr_idx}) so cspboot selects stock peer_slot..."
+mtd erase header
+echo "Done. Rebooting into stock firmware..."
+sync
+reboot
