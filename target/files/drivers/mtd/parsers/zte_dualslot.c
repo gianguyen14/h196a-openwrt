@@ -5,9 +5,10 @@
  * Preserves all fixed read-only factory partitions from Device Tree (including
  * their of_node links so nvmem-layout cells like tag/macaddr@1e bind cleanly),
  * scans the two 25 MiB ZTE firmware slots (Slot A and Slot B) for valid 512B
- * ZTE version headers (verifying inner magic, crc1, and crc2, matching cspboot)
- * whose rootfs starts with plaintext SquashFS ("hsqs"), selects the slot with
- * the highest serial, and exposes:
+ * ZTE version headers (verifying flag==0, inner magic, and crc1 — matching
+ * real H196A V9 cspboot pdt_getimgindex, since factory-programmed Slot A
+ * units carry a valid crc1 with stale crc2) whose rootfs starts with plaintext
+ * SquashFS ("hsqs"), selects the slot with the highest serial, and exposes:
  *   - firmware     (active 25 MiB slot, RW for validated sysupgrade)
  *   - kernel       (active slot kernel extent, RO)
  *   - rootfs       (active slot SquashFS covered by cspboot rSize CRC, RO)
@@ -32,12 +33,12 @@
 #include <linux/slab.h>
 
 #define ZTE_VERHDR_SIZE		0x200
+#define ZTE_HDR_FLAG_OFF	0x04
 #define ZTE_HDR_KSIZE_OFF	0x34
 #define ZTE_HDR_RSIZE_OFF	0x40
 #define ZTE_HDR_CRC1_OFF	0xa4
 #define ZTE_HDR_MAGIC_OFF	0xf4
 #define ZTE_HDR_SERIAL_OFF	0x1f4
-#define ZTE_HDR_CRC2_OFF	0x1fc
 #define SQUASHFS_MAGIC_LE	0x73717368U /* "hsqs" */
 
 static const u8 zte_inner_magic[16] = {
@@ -91,7 +92,7 @@ static bool zte_probe_slot(struct mtd_info *master, u64 base, u64 size,
 	u8 *hdr;
 	u64 off, rootfs_phys = 0;
 	size_t retlen;
-	u32 ksize, rsize, crc1, crc2, serial, fs_magic;
+	u32 flag, ksize, rsize, crc1, serial, fs_magic;
 	u64 rootfs_rel, rsize_aligned;
 
 	memset(res, 0, sizeof(*res));
@@ -109,16 +110,21 @@ static bool zte_probe_slot(struct mtd_info *master, u64 base, u64 size,
 		if (mtd_read(master, off, ZTE_VERHDR_SIZE, &retlen, hdr) ||
 		    retlen != ZTE_VERHDR_SIZE)
 			continue;
+		flag = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_FLAG_OFF));
+		if (flag != 0)
+			continue;
+
 		if (memcmp(hdr + ZTE_HDR_MAGIC_OFF, zte_inner_magic,
 			   sizeof(zte_inner_magic)) != 0)
 			continue;
 
+		/*
+		 * Real H196A V9 U-Boot (pdt_getimgindex) checks only flag==0,
+		 * 16B inner magic, and crc1 (0..0xa4). Factory-programmed
+		 * Slot A units (C3/C6/C10) have valid crc1 with stale crc2.
+		 */
 		crc1 = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_CRC1_OFF));
 		if (zte_crc32(hdr, ZTE_HDR_CRC1_OFF) != crc1)
-			continue;
-
-		crc2 = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_CRC2_OFF));
-		if (zte_crc32(hdr, ZTE_HDR_CRC2_OFF) != crc2)
 			continue;
 
 		ksize = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_KSIZE_OFF));

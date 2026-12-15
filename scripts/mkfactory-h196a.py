@@ -6,7 +6,7 @@ V9.0.0C8_VN1 (SHA-256 7148b5742d697c3aea82824727303470b6c33a2291e3b0c88b60a446e3
 and verified against unmodified stock /bin/cspd and /bin/fw_flashing under qemu-arm:
   - Outer magic 99999999 44444444 55555555 aaaaaaaa + signlen=0 (VerifySign bypasses RSA)
   - 512-byte ZTE version header at 0x14..0x213
-  - version="V9.0.0C9_OWRT" > "V9.0.0C8_VN1" (passes Viettel downUpgradeCheck)
+  - version="V9.0.0C99_OWRT" > all Viettel C3..C18 (passes downUpgradeCheck)
   - key1=0x266, key2=0x1, product="ZXHN H196AV9", bootIncl=0
   - 32-byte ZTE slot marker + legacy uImage (load/entry 0x40008000) padded to 4 MiB
   - SquashFS rootfs padded with 0xFF to 128 KiB eraseblock boundary
@@ -46,7 +46,7 @@ def put_cstr(buf, off, maxlen, text):
     buf[off:off + len(raw)] = raw
 
 
-def build_factory(kernel_bytes, rootfs_bytes, version="V9.0.0C9_OWRT",
+def build_factory(kernel_bytes, rootfs_bytes, version="V9.0.0C99_OWRT",
                   build_ts="20261214000000", product="ZXHN H196AV9",
                   key1=0x266, key2=0x1):
     # Accept kernel with or without the 32-byte ZTE slot marker
@@ -126,7 +126,7 @@ def main():
     parser.add_argument("--kernel", type=Path, required=True)
     parser.add_argument("--rootfs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--version", default="V9.0.0C9_OWRT")
+    parser.add_argument("--version", default="V9.0.0C99_OWRT")
     parser.add_argument("--build", default="20261214000000")
     args = parser.parse_args()
 

@@ -290,6 +290,29 @@ def main():
         )
         require("R_ARM_CALL\touter_io_lock" in m7603_dis, "mt7603e.ko has no outer_io_lock call site")
 
+        # Verify mtdsplit_squashfs is disabled in built kernel (otherwise mtdsplit_squashfs
+        # creates a rogue rootfs_data with size==0/MTDPART_SIZ_FULL overlapping ZTE header!)
+        k_uimg = fac[0x234:0x234 + ksize]
+        k_payload = k_uimg[64:]
+        import lzma
+        k_raw = None
+        pos = 0
+        while True:
+            pos = k_payload.find(b"\xfd7zXZ\x00", pos)
+            if pos == -1:
+                break
+            try:
+                k_raw = lzma.LZMADecompressor().decompress(k_payload[pos:])
+                break
+            except lzma.LZMAError:
+                pos += 1
+        require(k_raw is not None and len(k_raw) > 1024 * 1024,
+                "failed to decompress XZ vmlinux piggy from built factory.bin")
+        require(b"squashfs-split" not in k_raw,
+                "FATAL: built kernel contains mtdsplit_squashfs ('squashfs-split'), which overlaps ZTE header!")
+        require(b"zte-dualslot" in k_raw,
+                "built kernel missing zte-dualslot MTD parser!")
+
         # Verify platform.sh & zte-return-to-stock critical invariants
         plat_txt = (sq_dir / "lib/upgrade/platform.sh").read_text()
         require('RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump"' in plat_txt,
@@ -299,25 +322,33 @@ def main():
         require('mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write' in plat_txt,
                 "platform.sh missing mtd -s -j UPGRADE_BACKUP preservation")
         rts_txt = (sq_dir / "usr/sbin/zte-return-to-stock").read_text()
-        require("exp_c1" in rts_txt and "exp_c2" in rts_txt,
-                "zte-return-to-stock missing crc1+crc2 verification")
+        require("exp_c1" in rts_txt and 'flag" = "00000000"' in rts_txt,
+                "zte-return-to-stock missing cspboot-matching flag+crc1 verification")
 
-        # Live QEMU-ARM test of OpenWrt busybox CRC32 + platform.sh h196a_verify_hdr_file
-        # Wrap busybox applets in shell functions so execution uses the built ARM busybox under qemu-arm.
+        # Live QEMU-ARM test of OpenWrt busybox CRC32 + platform.sh header checks
         valid_hdr = td / "valid.hdr"
         valid_hdr.write_bytes(hdr)
-        bad_hdr = td / "bad.hdr"
-        bad_bytes = bytearray(hdr)
-        bad_bytes[0x1f4] ^= 0x01  # corrupt serial -> breaks crc2
-        bad_hdr.write_bytes(bad_bytes)
+        factory_c1_only = td / "factory_c1_only.hdr"
+        fc1 = bytearray(hdr)
+        fc1[0x1f0] ^= 0x01  # stale crc2 (like factory-flashed Slot A on C3/C6/C10), crc1 still valid
+        factory_c1_only.write_bytes(fc1)
+        bad_c1_hdr = td / "bad_c1.hdr"
+        bc1 = bytearray(hdr)
+        bc1[0x10] ^= 0x01  # corrupt version -> breaks crc1
+        bad_c1_hdr.write_bytes(bc1)
 
         bb = str(sq_dir / "bin/busybox")
         test_sh = f"""
 set -eu
 . "{sq_dir}/lib/upgrade/platform.sh"
 h196a_verify_hdr_file "{valid_hdr}"
-if h196a_verify_hdr_file "{bad_hdr}"; then
-    echo "ERROR_ACCEPTED_BAD_CRC2"
+h196a_verify_hdr_cspboot "{factory_c1_only}"
+if h196a_verify_hdr_file "{factory_c1_only}"; then
+    echo "ERROR_STRICT_ACCEPTED_BAD_CRC2"
+    exit 1
+fi
+if h196a_verify_hdr_cspboot "{bad_c1_hdr}"; then
+    echo "ERROR_CSPBOOT_ACCEPTED_BAD_CRC1"
     exit 1
 fi
 echo "HDR_CRC_TEST_OK"

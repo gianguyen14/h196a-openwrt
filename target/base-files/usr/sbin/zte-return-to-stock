@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Experimental rollback. A header check cannot prove that the peer boots.
 
-set -eu
+set -e
 
 . /lib/functions.sh
 . /lib/upgrade/platform.sh
@@ -44,19 +44,24 @@ serial=""
 while [ "$off" -lt "$peer_size" ]; do
 	h196a_read_hdr_at "$peer_dev" "$off" "$tmp_hdr" || exit 1
 
+	flag=$(hex_slice "$tmp_hdr" 4 4)
 	magic=$(hex_slice "$tmp_hdr" $((0xf4)) 16)
-	if [ "$magic" = "$INNER_MAGIC" ]; then
+	if [ "$flag" = "00000000" ] && [ "$magic" = "$INNER_MAGIC" ]; then
 		exp_c1=$(hex_slice "$tmp_hdr" $((0xa4)) 4)
 		got_c1=$(dd if="$tmp_hdr" bs=1 count=$((0xa4)) 2>/dev/null | crc32_hex)
-		exp_c2=$(hex_slice "$tmp_hdr" $((0x1fc)) 4)
-		got_c2=$(dd if="$tmp_hdr" bs=1 count=$((0x1fc)) 2>/dev/null | crc32_hex)
-		if [ "$exp_c1" = "$got_c1" ] && [ "$exp_c2" = "$got_c2" ]; then
-			ver=$(dd if="$tmp_hdr" bs=1 skip=$((0x10)) count=32 2>/dev/null | tr -dc '[:print:]')
+		# Match real H196A V9 cspboot (pdt_getimgindex): verify flag==0,
+		# inner magic, and crc1 (factory-programmed Slot A has stale crc2).
+		if [ "$exp_c1" = "$got_c1" ]; then
+			ver=$(dd if="$tmp_hdr" bs=1 skip=$((0x10)) count=32 2>/dev/null | tr -dc 'A-Za-z0-9._-')
 			serial=$(dd if="$tmp_hdr" bs=1 skip=$((0x1f4)) count=4 2>/dev/null | hexdump -v -e '1/4 "%u"')
-			[ "$ver" = "V9.0.0C8_VN1" ] || exit 1
+			case "$ver" in
+				V9.0.0*_OWRT) exit 1 ;;
+				V9.0.0*) ;;
+				*) exit 1 ;;
+			esac
 			h196a_next_serial "$active" "$serial" >/dev/null || exit 1
 			found=1
-			echo "Verified valid stock ZTE header in peer_slot @ $(printf '0x%x' "$off") (version='${ver}', serial=${serial}, crc1+crc2 OK)."
+			echo "Verified valid stock ZTE header in peer_slot @ $(printf '0x%x' "$off") (version='${ver}', serial=${serial}, crc1 OK)."
 			break
 		fi
 	fi

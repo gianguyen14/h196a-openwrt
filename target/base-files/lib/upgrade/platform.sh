@@ -83,13 +83,23 @@ h196a_read_hdr_at() {
 	[ "$(wc -c < "$out")" -eq 512 ]
 }
 
-h196a_verify_hdr_file() {
-	local f="$1" magic exp_c1 got_c1 exp_c2 got_c2
+h196a_verify_hdr_cspboot() {
+	# Match real H196A V9 cspboot (pdt_getimgindex): flag==0, 16B inner magic, crc1.
+	# Factory-programmed stock Slot A units carry valid crc1 with stale crc2.
+	local f="$1" flag magic exp_c1 got_c1
+	flag=$(h196a_hex "$f" 4 4)
+	[ "$flag" = "00000000" ] || return 1
 	magic=$(h196a_hex "$f" $((0xf4)) 16)
 	[ "$magic" = "$H196A_INNER_MAGIC" ] || return 1
 	exp_c1=$(h196a_hex "$f" $((0xa4)) 4)
 	got_c1=$(dd if="$f" bs=1 count=$((0xa4)) 2>/dev/null | h196a_crc32_le | hexdump -v -e '1/1 "%02x"')
 	[ "$exp_c1" = "$got_c1" ] || return 1
+	return 0
+}
+
+h196a_verify_hdr_file() {
+	local f="$1" exp_c2 got_c2
+	h196a_verify_hdr_cspboot "$f" || return 1
 	exp_c2=$(h196a_hex "$f" $((0x1fc)) 4)
 	got_c2=$(dd if="$f" bs=1 count=$((0x1fc)) 2>/dev/null | h196a_crc32_le | hexdump -v -e '1/1 "%02x"')
 	[ "$exp_c2" = "$got_c2" ] || return 1
@@ -103,7 +113,7 @@ h196a_read_slot_serial() {
 	size=$(cat /sys/class/mtd/"${dev##*/}"/size)
 	while [ "$off" -lt "$size" ]; do
 		h196a_read_hdr_at "$dev" "$off" "$tmp" || return 1
-		if h196a_verify_hdr_file "$tmp"; then
+		if h196a_verify_hdr_cspboot "$tmp"; then
 			dd if="$tmp" bs=1 skip=$((0x1f4)) count=4 2>/dev/null | \
 				hexdump -v -e '1/4 "%u"'
 			rm -f "$tmp"

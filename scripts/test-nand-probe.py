@@ -92,8 +92,10 @@ def main():
                 for label, row in zip(("A", "B"), result):
                     slot = info[label]
                     found, owrt, pos = row.split()
-                    if bool(int(found)) != slot["header_crc2"]:
-                        raise ValueError("C and Python disagree about header CRCs")
+                    # Real H196A V9 U-Boot (pdt_getimgindex) checks flag==0, magic, and crc1
+                    # (audit-nand.py already asserts valid primary crc1 on every slot).
+                    if not int(found):
+                        raise ValueError("C probe rejected a crc1-valid slot header")
                     if int(found) and int(pos, 16) != int(slot["header"], 16):
                         raise ValueError("C and Python disagree about header location")
                     if int(owrt):

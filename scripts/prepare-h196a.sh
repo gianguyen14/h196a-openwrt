@@ -53,7 +53,14 @@ chmod +x "$target/base-files/etc/board.d/01_leds" \
          "$target/base-files/usr/sbin/zte-return-to-stock"
 cp "$project/scripts/mkfactory-h196a.py" "$target/scripts/mkfactory-h196a.py"
 
-# Enable dual-slot MTD parser in kernel config
+# Enable dual-slot MTD parser and disable mtdsplit_squashfs/erofs in kernel config.
+# mtdsplit_squashfs computes size==0 (MTDPART_SIZ_FULL) on exact-sized rootfs and
+# creates a rogue rootfs_data overlapping the ZTE slot header at rootfs_end.
+sed -i '/CONFIG_MTD_SPLIT_SQUASHFS_ROOT/d;/CONFIG_MTD_SPLIT_EROFS_ROOT/d' "$target/config-6.18"
+cat >> "$target/config-6.18" <<'EOF'
+# CONFIG_MTD_SPLIT_SQUASHFS_ROOT is not set
+# CONFIG_MTD_SPLIT_EROFS_ROOT is not set
+EOF
 if ! grep -Fxq "CONFIG_MTD_ZTE_DUALSLOT_PARTS=y" "$target/config-6.18"; then
     echo "CONFIG_MTD_ZTE_DUALSLOT_PARTS=y" >> "$target/config-6.18"
 fi
