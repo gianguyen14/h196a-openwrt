@@ -11,9 +11,12 @@ define Build/zte-slot-marker
 	mv $@.new $@
 endef
 
-# RAM-only TFTP initramfs uImage for 128 MiB H196A V9:
-# Loads at 0x44008000 (inside [0x40000000, 0x48000000) and above U-Boot's
-# 0x41000000..0x41ffffff Ethernet DMA buffers).
+# Use a separate DTB for RAM testing, even on a device with OpenWrt installed.
+define Build/append-h196a-ram-dtb
+	cat $(KDIR)/image-$(word 2,$(DEVICE_DTS)).dtb >> $@
+endef
+
+# Candidate load address only. Reserved RAM and relocation still need UART evidence.
 define Build/uImage-ramboot-128m
 	$(if $(UIMAGE_TIME),SOURCE_DATE_EPOCH="$(UIMAGE_TIME)") \
 	mkimage -A $(LINUX_KARCH) -O linux -T kernel -C none \
@@ -23,8 +26,7 @@ define Build/uImage-ramboot-128m
 	mv $@.new $@
 endef
 
-# Package kernel + SquashFS into stock-web-flashable ZTE H196A V9 factory.bin
-# (signlen=0, version=V9.0.0C9_OWRT > V9.0.0C8_VN1, key1=0x266, key2=0x1).
+# Lab image only. Stock web acceptance and boot are unverified.
 define Build/zte-h196a-factory
 	python3 $(CURDIR)/../scripts/mkfactory-h196a.py \
 		--kernel $(IMAGE_KERNEL) \
@@ -38,13 +40,13 @@ define Device/zte_zxhn-h196a-v9
   DEVICE_MODEL := ZXHN H196A
   DEVICE_VARIANT := V9
   DEVICE_DTS_DIR := ../dts
-  DEVICE_DTS := zx279128s-zte-zxhn-h196a-v9
+  DEVICE_DTS := zx279128s-zte-zxhn-h196a-v9 zx279128s-zte-zxhn-h196a-v9-ram
   KERNEL_LOADADDR := 0x40008000
   KERNEL_ENTRY := 0x40008000
   KERNEL_NAME := zImage
   KERNEL_SIZE := 4096k
   KERNEL := kernel-bin | append-dtb | uImage none | zte-slot-marker | check-size $$(KERNEL_SIZE)
-  KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-ramboot-128m
+  KERNEL_INITRAMFS := kernel-bin | append-h196a-ram-dtb | uImage-ramboot-128m
   KERNEL_INITRAMFS_SUFFIX := .uImage
   BLOCKSIZE := 128k
   PAGESIZE := 2048

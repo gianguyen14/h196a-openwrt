@@ -1,10 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Safely switch boot back to the untouched stock firmware in peer_slot.
+# Experimental rollback. A header check cannot prove that the peer boots.
 
 set -eu
 
 . /lib/functions.sh
+. /lib/upgrade/platform.sh
+
+[ "$(board_name)" = "zte,zxhn-h196a-v9" ] && h196a_layout || {
+	echo "Unsupported board or unverified NAND layout" >&2
+	exit 1
+}
+active=$(h196a_read_slot_serial header) || exit 1
 
 INNER_MAGIC="333333336666666699999999cccccccc"
 EBS=$((0x20000))
@@ -35,17 +42,7 @@ found=0
 ver=""
 serial=""
 while [ "$off" -lt "$peer_size" ]; do
-	if command -v nanddump >/dev/null 2>&1; then
-		nanddump -q -l 512 -s "$off" --bb=skipbad -f "$tmp_hdr" "$peer_dev" 2>/dev/null || {
-			off=$((off + EBS))
-			continue
-		}
-	else
-		dd if="$peer_dev" of="$tmp_hdr" bs=512 skip=$((off / 512)) count=1 2>/dev/null || {
-			off=$((off + EBS))
-			continue
-		}
-	fi
+	h196a_read_hdr_at "$peer_dev" "$off" "$tmp_hdr" || exit 1
 
 	magic=$(hex_slice "$tmp_hdr" $((0xf4)) 16)
 	if [ "$magic" = "$INNER_MAGIC" ]; then
@@ -56,6 +53,8 @@ while [ "$off" -lt "$peer_size" ]; do
 		if [ "$exp_c1" = "$got_c1" ] && [ "$exp_c2" = "$got_c2" ]; then
 			ver=$(dd if="$tmp_hdr" bs=1 skip=$((0x10)) count=32 2>/dev/null | tr -dc '[:print:]')
 			serial=$(dd if="$tmp_hdr" bs=1 skip=$((0x1f4)) count=4 2>/dev/null | hexdump -v -e '1/4 "%u"')
+			[ "$ver" = "V9.0.0C8_VN1" ] || exit 1
+			h196a_next_serial "$active" "$serial" >/dev/null || exit 1
 			found=1
 			echo "Verified valid stock ZTE header in peer_slot @ $(printf '0x%x' "$off") (version='${ver}', serial=${serial}, crc1+crc2 OK)."
 			break
@@ -69,6 +68,12 @@ if [ "$found" -ne 1 ]; then
 	exit 1
 fi
 
+[ "${1:-}" = "--confirm-erase" ] || {
+	echo "Read-only check finished. Peer bootability is unverified. No changes made."
+	exit 0
+}
+h196a_layout || exit 1
+[ "$(find_mtd_index header)" = "$hdr_idx" ] || exit 1
 echo "Erasing active OpenWrt slot header (mtd${hdr_idx}) so cspboot selects stock peer_slot..."
 mtd erase header
 echo "Done. Rebooting into stock firmware..."

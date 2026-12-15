@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'target/**'
+      - 'scripts/check-full.py'
+      - 'scripts/test-upgrade-guards.sh'
+      - 'scripts/stage-ram.sh'
       - 'scripts/prepare-h196a.sh'
       - 'scripts/mkfactory-h196a.py'
       - '.github/workflows/build-h196a.yml'
@@ -21,12 +24,14 @@ jobs:
           git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Exercise upgrade guards with simulated MTD attributes
+        run: sh scripts/test-upgrade-guards.sh
       - name: Install host tools
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential bison flex libncurses-dev libssl-dev \
             python3 python3-setuptools rsync unzip zlib1g-dev file wget gawk \
-            gettext xsltproc device-tree-compiler squashfs-tools
+            gettext xsltproc device-tree-compiler squashfs-tools qemu-user
       - name: Prepare pinned H196A V9 OpenWrt tree
         run: bash scripts/prepare-h196a.sh "$RUNNER_TEMP/openwrt-h196a"
       - name: Compile full H196A V9 OpenWrt images
@@ -34,8 +39,28 @@ jobs:
           cd "$RUNNER_TEMP/openwrt-h196a"
           make -j8 download
           make -j"$(nproc)" || make -j1 V=s
-      - name: Inspect built artifacts and checksums
+      - name: Check RAM image, kernel, board, root filesystem and ARM userspace
         run: |
+          set -o pipefail
           out="$RUNNER_TEMP/openwrt-h196a/bin/targets/sanechips/generic"
-          ls -lh "$out"
-          sha256sum "$out"/*zte_zxhn-h196a-v9*
+          python3 scripts/check-full.py "$out" | tee "$RUNNER_TEMP/ram-check.log"
+      - name: Collect RAM image and evidence
+        run: bash scripts/stage-ram.sh "$RUNNER_TEMP/openwrt-h196a" full "$RUNNER_TEMP/ram"
+      - name: Upload experimental RAM build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: h196a-v9-full-RAM-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ram/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Download the uploaded artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: h196a-v9-full-RAM-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/roundtrip/
+      - name: Verify downloaded files against original hashes
+        run: |
+          cd "$RUNNER_TEMP/roundtrip"
+          cmp SHA256SUMS "$RUNNER_TEMP/ram/SHA256SUMS"
+          sha256sum --strict -c "$RUNNER_TEMP/ram/SHA256SUMS"
+          diff -qr "$RUNNER_TEMP/ram" .

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+#include "zx279128s-zte-zxhn-h196a-v9.dts"
+
+/* Keep calibration and MAC data readable, but never resolve an active
+ * upgrade target or an overlay on NAND during the initramfs test. */
+&spifc {
+	flash@0 {
+		read-only;
+
+		partitions {
+			compatible = "fixed-partitions";
+			/delete-property/ zte,slot-a;
+			/delete-property/ zte,slot-b;
+
+			partition@700000 {
+				label = "slot_a";
+				reg = <0x00700000 0x01900000>;
+				read-only;
+			};
+
+			partition@2000000 {
+				label = "slot_b";
+				reg = <0x02000000 0x01900000>;
+				read-only;
+			};
+		};
+	};
+};

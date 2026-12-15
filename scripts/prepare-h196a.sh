@@ -42,7 +42,7 @@ rm -rf "$target/base-files"
 mkdir -p "$target/base-files" "$target/scripts" "$target/files/drivers/mtd/parsers"
 
 cp "$project/target/image/Makefile" "$target/image/Makefile"
-cp "$project/target/dts/zx279128s-zte-zxhn-h196a-v9.dts" "$target/dts/"
+cp "$project/target/dts/"*.dts "$target/dts/"
 cp "$project/target/files/drivers/mtd/parsers/zte_dualslot.c" "$target/files/drivers/mtd/parsers/"
 cp "$project/target/patches-6.18/900-mtd-parsers-add-zte-dualslot.patch" "$target/patches-6.18/"
 cp "$project/target/patches-mt76/"*.patch package/kernel/mt76/patches/
@@ -64,6 +64,7 @@ make defconfig
 for setting in \
     TARGET_sanechips_generic_DEVICE_zte_zxhn-h196a-v9 \
     SOFT_FLOAT \
+    TARGET_ROOTFS_INITRAMFS \
     TARGET_ROOTFS_SQUASHFS \
     PACKAGE_luci \
     PACKAGE_kmod-mt7603 \

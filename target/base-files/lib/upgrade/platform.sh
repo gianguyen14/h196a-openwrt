@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Safe in-slot sysupgrade for ZTE ZXHN H196A V9 (preserves untouched stock peer_slot).
+# Experimental in-slot sysupgrade for ZTE ZXHN H196A V9 (preserves untouched stock peer_slot).
 
 PART_NAME=firmware
 REQUIRE_IMAGE_METADATA=1
@@ -32,13 +32,55 @@ h196a_put() {
 	dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
 }
 
+# Only support the known 2 KiB NAND layout. Do not infer physical offsets
+# from logical image lengths if there are bad blocks or missing sysfs data.
+h196a_mtd_attr() {
+	local idx
+	idx=$(find_mtd_index "$1")
+	case "$idx" in ''|*[!0-9]*) return 1 ;; esac
+	[ -c "/dev/mtd$idx" ] || return 1
+	cat "/sys/class/mtd/mtd$idx/$2"
+}
+
+h196a_layout() {
+	local active peer hdr part flags
+	active=$(h196a_mtd_attr firmware offset) || return 1
+	peer=$(h196a_mtd_attr peer_slot offset) || return 1
+	case "$active:$peer" in
+	7340032:33554432|33554432:7340032) ;;
+	*) return 1 ;;
+	esac
+	hdr=$(h196a_mtd_attr header offset) || return 1
+	case "$hdr" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$hdr" -ge $((active + H196A_KERNEL_EXTENT + H196A_EBS)) ] &&
+		[ "$hdr" -le $((active + H196A_SLOT_SIZE - H196A_EBS)) ] &&
+		[ $((hdr % H196A_EBS)) -eq 0 ] || return 1
+	[ "$(h196a_mtd_attr header size)" = "$H196A_EBS" ] || return 1
+	for part in firmware peer_slot; do
+		[ "$(h196a_mtd_attr "$part" size)" = "$H196A_SLOT_SIZE" ] || return 1
+	done
+	for part in firmware header peer_slot; do
+		[ "$(h196a_mtd_attr "$part" erasesize)" = "$H196A_EBS" ] || return 1
+		[ "$(h196a_mtd_attr "$part" writesize)" = 2048 ] || return 1
+		[ "$(h196a_mtd_attr "$part" bad_blocks)" = 0 ] || return 1
+		flags=$(h196a_mtd_attr "$part" flags) || return 1
+		[ -n "$flags" ] || return 1
+		case "$part" in
+		peer_slot) [ $((flags & 1024)) -eq 0 ] || return 1 ;;
+		*) [ $((flags & 1024)) -ne 0 ] || return 1 ;;
+		esac
+	done
+	return 0
+}
+
 h196a_read_hdr_at() {
 	local dev="$1" off="$2" out="$3"
-	if command -v nanddump >/dev/null 2>&1; then
-		nanddump -q -l 512 -s "$off" --bb=skipbad -f "$out" "$dev" 2>/dev/null
-	else
-		dd if="$dev" of="$out" bs=512 skip=$((off / 512)) count=1 2>/dev/null
-	fi
+	# nanddump can round a short request up to the NAND page size.
+	nanddump -q -l 2048 -s "$off" --bb=skipbad -f "$out.page" "$dev" 2>/dev/null || return 1
+	[ "$(wc -c < "$out.page")" -eq 2048 ] || return 1
+	dd if="$out.page" of="$out" bs=512 count=1 2>/dev/null || return 1
+	rm -f "$out.page"
+	[ "$(wc -c < "$out")" -eq 512 ]
 }
 
 h196a_verify_hdr_file() {
@@ -55,12 +97,13 @@ h196a_verify_hdr_file() {
 }
 
 h196a_read_slot_serial() {
-	local part="$1" dev size off=0 tmp=/tmp/h196a-probe.hdr
+	local part="$1" dev size off=0 tmp=/tmp/h196a-probe.$$.hdr
 	dev=/dev/mtd$(find_mtd_index "$part")
-	[ -c "$dev" ] || return
+	[ -c "$dev" ] || return 1
 	size=$(cat /sys/class/mtd/"${dev##*/}"/size)
 	while [ "$off" -lt "$size" ]; do
-		if h196a_read_hdr_at "$dev" "$off" "$tmp" && h196a_verify_hdr_file "$tmp"; then
+		h196a_read_hdr_at "$dev" "$off" "$tmp" || return 1
+		if h196a_verify_hdr_file "$tmp"; then
 			dd if="$tmp" bs=1 skip=$((0x1f4)) count=4 2>/dev/null | \
 				hexdump -v -e '1/4 "%u"'
 			rm -f "$tmp"
@@ -69,10 +112,20 @@ h196a_read_slot_serial() {
 		off=$((off + H196A_EBS))
 	done
 	rm -f "$tmp"
+	return 1
+}
+
+h196a_next_serial() {
+	local a="$1" b="$2"
+	case "$a" in ''|*[!0-9]*) return 1 ;; esac
+	case "$b" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$a" -gt 0 ] && [ "$b" -gt 0 ] &&
+		[ "$a" -gt "$b" ] && [ "$a" -lt 4294967294 ] || return 1
+	echo $((a + 1))
 }
 
 h196a_check_image() {
-	local tar_file="$1" board_dir magic klen rlen fw_idx fw_size fw_off
+	local tar_file="$1" board_dir magic klen rlen
 
 	[ "$#" -eq 1 ] || return 1
 	[ "$(get_magic_long "$tar_file")" = "73797375" ] || {
@@ -80,20 +133,12 @@ h196a_check_image() {
 		return 1
 	}
 
-	fw_idx=$(find_mtd_index firmware)
-	[ -n "$fw_idx" ] || {
-		echo "Active OpenWrt 'firmware' slot partition not found"
+	h196a_layout || {
+		echo "Unexpected or unreadable firmware/header/peer geometry, flags or bad blocks"
 		return 1
 	}
-	fw_off=$(cat /sys/class/mtd/mtd"$fw_idx"/offset)
-	fw_size=$(cat /sys/class/mtd/mtd"$fw_idx"/size)
-	if [ "$fw_size" != "$H196A_SLOT_SIZE" ] || \
-	   { [ "$fw_off" != "$((0x00700000))" ] && [ "$fw_off" != "$((0x02000000))" ]; }; then
-		echo "Unexpected active slot geometry: offset=$fw_off size=$fw_size"
-		return 1
-	fi
 
-	board_dir=$(tar tf "$tar_file" | grep -m 1 '^sysupgrade-.*/$')
+	board_dir=$(tar tf "$tar_file" | grep '^sysupgrade-.*/$')
 	case "$board_dir" in
 	sysupgrade-zte_zxhn-h196a-v9/|sysupgrade-zte,zxhn-h196a-v9/) ;;
 	*)
@@ -134,36 +179,41 @@ h196a_check_image() {
 
 h196a_do_upgrade() {
 	local tar_file="$1"
-	local board_dir fw_idx fw_off act_ser peer_ser new_ser
+	local board_dir fw_idx fw_off act_ser peer_ser new_ser tool
 	local kfile=/tmp/h196a-k.bin rfile=/tmp/h196a-r.bin hfile=/tmp/h196a-hdr.bin
 	local hblk=/tmp/h196a-hblk.bin fullfile=/tmp/h196a-slot.bin
 	local kpad_size=$((H196A_KERNEL_EXTENT))
 	local rsize rpad_size rpad_rem body_size new_data_off remain_eb
 
+	set -o pipefail || exit 1
+	for tool in nanddump mtd flash_erase head tr; do
+		command -v "$tool" >/dev/null || exit 1
+	done
 	h196a_check_image "$tar_file" || exit 1
-	board_dir=$(tar tf "$tar_file" | grep -m 1 '^sysupgrade-.*/$')
+	board_dir=$(tar tf "$tar_file" | grep '^sysupgrade-.*/$')
 	fw_idx=$(find_mtd_index firmware)
-	fw_off=$(cat /sys/class/mtd/mtd"$fw_idx"/offset)
+	fw_off=$(h196a_mtd_attr firmware offset) || exit 1
 
-	act_ser=$(h196a_read_slot_serial header)
-	peer_ser=$(h196a_read_slot_serial peer_slot)
-	[ -n "$act_ser" ] || act_ser=1
-	[ -n "$peer_ser" ] || peer_ser=1
-	new_ser=$act_ser
-	[ "$peer_ser" -gt "$new_ser" ] && new_ser=$peer_ser
-	new_ser=$((new_ser + 1))
+	act_ser=$(h196a_read_slot_serial header) || exit 1
+	peer_ser=$(h196a_read_slot_serial peer_slot) || exit 1
+	new_ser=$(h196a_next_serial "$act_ser" "$peer_ser") || {
+		echo "Missing, ambiguous or exhausted slot serials"
+		exit 1
+	}
 
 	# Extract kernel (padded with 0x00 to 4 MiB) and rootfs (padded with 0xff to 128 KiB)
-	dd if=/dev/zero bs=4096 count=1024 of="$kfile" 2>/dev/null
-	tar xf "$tar_file" "${board_dir%/}/kernel" -O | dd of="$kfile" conv=notrunc 2>/dev/null
+	dd if=/dev/zero bs=4096 count=1024 of="$kfile" 2>/dev/null || exit 1
+	tar xf "$tar_file" "${board_dir%/}/kernel" -O | dd of="$kfile" conv=notrunc 2>/dev/null || exit 1
 
-	tar xf "$tar_file" "${board_dir%/}/root" -O > "$rfile"
-	rsize=$(wc -c < "$rfile")
+	tar xf "$tar_file" "${board_dir%/}/root" -O > "$rfile" || exit 1
+	[ "$(wc -c < "$kfile")" -eq "$kpad_size" ] || exit 1
+	rsize=$(wc -c < "$rfile") || exit 1
 	rpad_size=$(( ((rsize + H196A_EBS - 1) / H196A_EBS) * H196A_EBS ))
 	rpad_rem=$((rpad_size - rsize))
 	if [ "$rpad_rem" -gt 0 ]; then
-		dd if=/dev/zero bs="$rpad_rem" count=1 2>/dev/null | tr '\000' '\377' >> "$rfile"
+		dd if=/dev/zero bs="$rpad_rem" count=1 2>/dev/null | tr '\000' '\377' >> "$rfile" || exit 1
 	fi
+	[ "$(wc -c < "$rfile")" -eq "$rpad_size" ] || exit 1
 	body_size=$((kpad_size + rpad_size))
 	new_data_off=$((body_size + H196A_EBS))
 	remain_eb=$(( (H196A_SLOT_SIZE - new_data_off) / H196A_EBS ))
@@ -179,19 +229,19 @@ h196a_do_upgrade() {
 		exit 1
 	}
 
-	h196a_u32le "$body_size" | h196a_put "$hfile" $((0x30))
-	h196a_u32le $((kpad_size - 32)) | h196a_put "$hfile" $((0x34))
-	h196a_u32le $((0x234)) | h196a_put "$hfile" $((0x38))
-	tail -c +33 "$kfile" | h196a_crc32_le | h196a_put "$hfile" $((0x3c))
-	h196a_u32le "$rpad_size" | h196a_put "$hfile" $((0x40))
-	h196a_u32le $((0x214 + kpad_size)) | h196a_put "$hfile" $((0x44))
-	cat "$rfile" | h196a_crc32_le | h196a_put "$hfile" $((0x48))
-	h196a_u32le 0 | h196a_put "$hfile" $((0x8c))
-	h196a_u32le "$fw_off" | h196a_put "$hfile" $((0x1f0))
-	h196a_u32le "$new_ser" | h196a_put "$hfile" $((0x1f4))
-	h196a_u32le 1 | h196a_put "$hfile" $((0x1f8))
-	dd if="$hfile" bs=1 count=$((0xa4)) 2>/dev/null | h196a_crc32_le | h196a_put "$hfile" $((0xa4))
-	dd if="$hfile" bs=1 count=$((0x1fc)) 2>/dev/null | h196a_crc32_le | h196a_put "$hfile" $((0x1fc))
+	h196a_u32le "$body_size" | h196a_put "$hfile" $((0x30)) || exit 1
+	h196a_u32le $((kpad_size - 32)) | h196a_put "$hfile" $((0x34)) || exit 1
+	h196a_u32le $((0x234)) | h196a_put "$hfile" $((0x38)) || exit 1
+	tail -c +33 "$kfile" | h196a_crc32_le | h196a_put "$hfile" $((0x3c)) || exit 1
+	h196a_u32le "$rpad_size" | h196a_put "$hfile" $((0x40)) || exit 1
+	h196a_u32le $((0x214 + kpad_size)) | h196a_put "$hfile" $((0x44)) || exit 1
+	cat "$rfile" | h196a_crc32_le | h196a_put "$hfile" $((0x48)) || exit 1
+	h196a_u32le 0 | h196a_put "$hfile" $((0x8c)) || exit 1
+	h196a_u32le "$fw_off" | h196a_put "$hfile" $((0x1f0)) || exit 1
+	h196a_u32le "$new_ser" | h196a_put "$hfile" $((0x1f4)) || exit 1
+	h196a_u32le 1 | h196a_put "$hfile" $((0x1f8)) || exit 1
+	dd if="$hfile" bs=1 count=$((0xa4)) 2>/dev/null | h196a_crc32_le | h196a_put "$hfile" $((0xa4)) || exit 1
+	dd if="$hfile" bs=1 count=$((0x1fc)) 2>/dev/null | h196a_crc32_le | h196a_put "$hfile" $((0x1fc)) || exit 1
 
 	h196a_verify_hdr_file "$hfile" || {
 		echo "Generated header failed CRC self-check; refusing to write"
@@ -199,25 +249,25 @@ h196a_do_upgrade() {
 	}
 
 	# Pad 512-byte header to full 128 KiB eraseblock with 0xff
-	cat "$hfile" > "$hblk"
-	dd if=/dev/zero bs=$((H196A_EBS - 512)) count=1 2>/dev/null | tr '\000' '\377' >> "$hblk"
+	cat "$hfile" > "$hblk" || exit 1
+	dd if=/dev/zero bs=$((H196A_EBS - 512)) count=1 2>/dev/null | tr '\000' '\377' >> "$hblk" || exit 1
 
-	# 1. Invalidate active header first so power loss falls back to stock peer_slot
-	mtd erase header || exit 1
-
-	# 2. Erase the NEW trailing rootfs_data region inside active firmware slot
-	#    (never erase the running kernel's stale rootfs_data partition, which may
-	#    overlap the new rootfs/header when the upgraded rootfs grows).
-	if [ "$remain_eb" -gt 0 ]; then
-		flash_erase -q "/dev/mtd${fw_idx}" "$new_data_off" "$remain_eb" || exit 1
+	# Finish staging before the first destructive operation. A short tmpfs
+	# write, missing backup, or changed layout must leave both slots intact.
+	[ "$(wc -c < "$hblk")" -eq "$H196A_EBS" ] || exit 1
+	cat "$kfile" "$rfile" "$hblk" > "$fullfile" || exit 1
+	[ "$(wc -c < "$fullfile")" -eq "$new_data_off" ] || exit 1
+	if [ -n "$UPGRADE_BACKUP" ]; then
+		[ -s "$UPGRADE_BACKUP" ] || exit 1
+		[ "$(wc -c < "$UPGRADE_BACKUP")" -le $(((remain_eb - 2) * H196A_EBS)) ] || exit 1
+		printf '\336\255\300\336' >> "$fullfile" || exit 1
 	fi
-
-	# 3. Write kernel + rootfs + 128 KiB header block; if a sysupgrade config
-	#    backup exists, append JFFS2_EOF at new_data_off so mtd -s -j injects
-	#    /sysupgrade.tgz cleanly at the exact start of the new rootfs_data.
-	cat "$kfile" "$rfile" "$hblk" > "$fullfile"
-	if [ -n "$UPGRADE_BACKUP" ] && [ -f "$UPGRADE_BACKUP" ]; then
-		printf '\336\255\300\336' >> "$fullfile"
+	h196a_layout || exit 1
+	[ "$(h196a_mtd_attr firmware offset)" = "$fw_off" ] || exit 1
+	[ "$(find_mtd_index firmware)" = "$fw_idx" ] || exit 1
+	mtd erase header || exit 1
+	flash_erase -q "/dev/mtd${fw_idx}" "$new_data_off" "$remain_eb" || exit 1
+	if [ -n "$UPGRADE_BACKUP" ]; then
 		mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write "$fullfile" firmware || exit 1
 	else
 		mtd write "$fullfile" firmware || exit 1
@@ -240,7 +290,8 @@ platform_do_upgrade() {
 		h196a_do_upgrade "$1"
 		;;
 	*)
-		default_do_upgrade "$1"
+		echo "Unsupported board, refusing to write" >&2
+		exit 1
 		;;
 	esac
 }
