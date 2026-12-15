@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'r0/**'
+      - 'scripts/stage-ram.sh'
       - 'scripts/prepare-r0.sh'
       - 'scripts/check-r0.py'
       - '.github/workflows/r0.yml'
@@ -37,8 +38,29 @@ jobs:
       - name: Check initramfs structure and board identity
         run: |
           out="$RUNNER_TEMP/openwrt/bin/targets/sanechips/generic"
-          python3 scripts/check-r0.py "$out"/*-zte_zxhn-h196a-v9-initramfs.zImage
+          set -o pipefail
+          python3 scripts/check-r0.py "$out"/*-zte_zxhn-h196a-v9-initramfs.zImage | tee "$RUNNER_TEMP/ram-check.log"
           if find "$out" -type f \( -iname '*sysupgrade*' -o -iname '*factory*' \) | grep -q .; then
             echo "Unexpected flash image in R0"
             exit 1
           fi
+      - name: Collect RAM image and evidence
+        run: bash scripts/stage-ram.sh "$RUNNER_TEMP/openwrt" r0 "$RUNNER_TEMP/ram"
+      - name: Upload experimental RAM build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: h196a-v9-r0-RAM-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ram/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Download the uploaded artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: h196a-v9-r0-RAM-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/roundtrip/
+      - name: Verify downloaded files against original hashes
+        run: |
+          cd "$RUNNER_TEMP/roundtrip"
+          cmp SHA256SUMS "$RUNNER_TEMP/ram/SHA256SUMS"
+          sha256sum --strict -c "$RUNNER_TEMP/ram/SHA256SUMS"
+          diff -qr "$RUNNER_TEMP/ram" .
