@@ -1,11 +1,31 @@
 # H196A V9 — kiểm tra bản RAM ngày 15/12/2026
 
-## Theo dõi đúng phiên bản
+## Hai bản RAM đã tải lại và kiểm tra ngày 15/12/2026
+
+| Bản | Commit tạo image | Kích thước image | Gói GitHub Actions |
+|---|---|---:|---|
+| R0 UART | `765ad0f` | 5.794.989 byte | [R0 RAM ONLY](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49512336328/artifacts/16868732228) |
+| Full RAM | `4c000e4` | 7.868.717 byte | [Full RAM ONLY](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49531372019/artifacts/16880075788) |
+
+SHA-256 của image sau giải nén ZIP, theo thứ tự R0 và full RAM.
+
+```text
+05b617e6d446e1639b4d34cafcc59a3e0563ab2cf5831a700d3b861c93afd40b  openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.zImage
+565321875491bc23fe319200a0f040b9c495dc075d88ae48299b991a90da6481  openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage
+```
+
+[Kiểm tra độc lập trên hai artifact](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49546432343) tại commit `7eadf3b` đạt cả hai job. CI đối chiếu SHA-256 đã ghim, giải nén kernel XZ và đọc CPIO. R0 có 732 mục, full có 1.186 mục. Cả hai có `/init`, `/sbin/init`, `/dev/console`, console đăng nhập và BusyBox ARM soft-float. Bản full chứa LuCI và module MT7603E, MT7615E. BusyBox lấy từ từng initramfs chạy dưới QEMU Cortex-A9. Bản full qua 61 ca kiểm tra MTD mô phỏng với `platform.sh` khớp từng byte. Chưa boot kernel trên SoC, chưa kiểm tra RF, web ZTE hay phục hồi trên máy thật.
+
+[Run full ban đầu](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49513096638) biên dịch thành công nhưng dừng ở bước giải nén do thiếu quyền tạo thiết bị `/dev/console` trên runner. [Run sửa kiểm tra](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49530757521) chỉ giải nén các thư mục userspace cần thiết và đạt. [Bản full trong bảng](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49531372019) gồm cả thay đổi tiếp theo của parser NAND. Không áp dụng kết quả mô phỏng header cũ cho parser mới.
+
+Để kiểm tra tĩnh sau khi giải nén một gói, chạy `python3 scripts/check-ramfs.py /path/to/image`. Tùy chọn `--qemu` chạy BusyBox và chỉ dùng với image được tin cậy, sau khi xác minh hash. Khi so sánh `platform.sh`, dùng mã nguồn trùng với bản build. Các gói GitHub Actions có thời hạn lưu, không phải bản phát hành.
+
+## Các mốc phát triển trước đó
 
 | Mốc | Commit | Run |
 |---|---|---|
 | R0 có lưu artifact | `765ad0f` | [R0](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49512336328) |
-| DTB RAM chỉ đọc, kiểm tra QEMU và bảo vệ sysupgrade | `6380166` | [Full](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49513096638) |
+| DTB RAM chỉ đọc, kiểm tra QEMU và bảo vệ sysupgrade | `6380166` | [Full](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49513096638) lỗi giải nén trên runner |
 | Kiểm tra độc lập và thu thông tin bo | `7405592` | [Regression](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49513790564) đạt 11 bài Python và 61 ca mô phỏng |
 
 Mở run để xem trạng thái, log và artifact thực tế. Một lần biên dịch thành công chỉ xác nhận những bước có kết quả đạt trong lần chạy đó.
