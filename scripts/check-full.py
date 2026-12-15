@@ -96,8 +96,11 @@ def sysupgrade(path):
 def userspace(tmp, root):
     image, fs = tmp / "root.sqfs", tmp / "root"
     image.write_bytes(root)
-    subprocess.run(["unsquashfs", "-no-xattrs", "-d", fs, image], check=True,
-                   stdout=subprocess.DEVNULL)
+    # On unprivileged runners, extracting /dev/console would require mknod.
+    # Only unpack the userspace trees under test. Keep every extraction error fatal.
+    subprocess.run(["unsquashfs", "-no-xattrs", "-d", fs, image,
+                    "bin", "sbin", "etc", "lib", "usr", "www"],
+                   check=True, stdout=subprocess.DEVNULL)
     for name in ("bin/busybox", "usr/sbin/dropbear", "usr/sbin/uhttpd", "www/cgi-bin/luci",
                  "etc/board.d/02_network", "lib/upgrade/platform.sh",
                  "lib/firmware/mediatek/mt7663_n9_rebb.bin",
