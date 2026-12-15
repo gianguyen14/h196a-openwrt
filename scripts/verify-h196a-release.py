@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end automated verification suite (T0-T4) for H196A V9 OpenWrt release images.
+"""End-to-end automated verification suite (T0-T5) for H196A V9 OpenWrt release images.
 
 Verifies directly against the stock V9.0.0C8_VN1 binary (no hardcoded answers
 where stock ground truth can be read at runtime):
@@ -18,6 +18,14 @@ where stock ground truth can be read at runtime):
   T4: Extract SquashFS from built factory.bin and verify LuCI, dropbear,
       mt7603e/mt7615e/mt7663 firmware, board scripts, sysupgrade, and
       zte-return-to-stock, plus shell syntax & qemu-arm userspace execution test
+  T5: Deep kernel/driver/upgrade audit checks on built binaries:
+      - mt76.ko exports mt76_get_mtd_eeprom_by_magic; mt7603e.ko and mt7615e.ko
+        both import it (for H196A V9 raw wifi MTD caldata at 0x00000/0x20000)
+      - mt7603e.ko mt7603_tx_hang() calls outer_io_lock/outer_io_unlock (L2C fix)
+      - platform.sh exports RAMFS_COPY_BIN with head, tr, nanddump; never runs
+        stale 'mtd erase rootfs_data'; uses mtd -s -j for UPGRADE_BACKUP
+      - Live QEMU-ARM test of OpenWrt busybox gzip|tail|head CRC32 and
+        platform.sh h196a_verify_hdr_file against real factory & corrupted headers
 """
 import argparse
 import hashlib
@@ -119,7 +127,6 @@ def check_dtb_against_truth(dtb_path, truth):
         ).split()]
         exp_off, exp_size = truth["mtds"][label]
         require(tuple(reg) == (exp_off, exp_size), f"MTD {label} {reg} != {(exp_off, exp_size)}")
-        # Check read-only property exists
         subprocess.check_call(
             ["fdtget", str(dtb_path), f"/soc/spi@94406000/flash@0/partitions/partition@{node_off}", "read-only"],
             stdout=subprocess.DEVNULL,
@@ -229,10 +236,12 @@ def main():
             "www/cgi-bin/luci",
             "etc/board.d/01_leds",
             "etc/board.d/02_network",
-            "etc/hotplug.d/firmware/11-mt76-caldata",
             "etc/hotplug.d/ieee80211/05-fix-wifi-mac",
             "lib/upgrade/platform.sh",
             "usr/sbin/zte-return-to-stock",
+            "usr/sbin/nanddump",
+            "usr/sbin/flash_erase",
+            "sbin/mtd",
             "lib/firmware/mediatek/mt7663_n9_rebb.bin",
             "lib/firmware/mediatek/mt7663pr2h_rebb.bin",
             "lib/firmware/mt7603_e2.bin",
@@ -240,32 +249,89 @@ def main():
         ]
         for rel in required_paths:
             require((sq_dir / rel).exists(), f"T4 missing {rel} in built SquashFS")
+        require(not (sq_dir / "etc/hotplug.d/firmware/11-mt76-caldata").exists(),
+                "T4 dead 11-mt76-caldata script should be absent")
 
-        # Verify kernel modules exist for both Wi-Fi radios
-        ko_names = {p.name for p in (sq_dir / "lib/modules").rglob("*.ko")}
-        for mod in ("mt7603e.ko", "mt7615e.ko", "mt7615-common.ko"):
-            require(mod in ko_names, f"T4 missing kernel module {mod}")
+        ko_map = {p.name: p for p in (sq_dir / "lib/modules").rglob("*.ko")}
+        for mod in ("mt76.ko", "mt7603e.ko", "mt7615e.ko", "mt7615-common.ko"):
+            require(mod in ko_map, f"T4 missing kernel module {mod}")
 
-        # Verify shell syntax of all board/upgrade/rollback scripts
         for sh_rel in [
             "etc/board.d/01_leds", "etc/board.d/02_network",
-            "etc/hotplug.d/firmware/11-mt76-caldata",
             "etc/hotplug.d/ieee80211/05-fix-wifi-mac",
             "lib/upgrade/platform.sh", "usr/sbin/zte-return-to-stock",
         ]:
             subprocess.check_call(["sh", "-n", str(sq_dir / sh_rel)])
 
-        # Execute built OpenWrt soft-float ARM busybox + dropbear -V under qemu-arm!
         bb_out = subprocess.check_output(
             ["qemu-arm", "-L", str(sq_dir), str(sq_dir / "bin/busybox"), "sh", "-c", "echo OPENWRT_ARM_OK; uname -m"],
             text=True,
         ).strip()
         require("OPENWRT_ARM_OK" in bb_out, f"qemu-arm busybox failed: {bb_out}")
-        # Verify soft-float ABI (EF_ARM_ABI_FLOAT_SOFT = 0x200, NOT hard-float 0x400)
         hdr_out = subprocess.check_output(["arm-linux-gnueabi-readelf", "-h", str(sq_dir / "bin/busybox")], text=True)
         require("soft-float ABI" in hdr_out, f"busybox not soft-float ABI:\n{hdr_out}")
-        print(f"PASS T4: SquashFS unpacked cleanly; LuCI, dropbear, mt7603e, mt7615e+mt7663-AP, "
-              f"board scripts, sysupgrade, zte-return-to-stock verified; soft-float ARM userspace executes cleanly under qemu-arm!")
+        print("PASS T4: SquashFS unpacked cleanly; LuCI, dropbear, mt7603e, mt7615e+mt7663-AP, "
+              "nand-utils, scripts, and soft-float ARM userspace verified under qemu-arm")
+
+        # T5: Deep driver, L2C deadlock, raw wifi MTD EEPROM, and sysupgrade/rollback CRC verification
+        print("\n=== T5: Deep Kernel Module, L2C Lock, Wi-Fi MTD Caldata & Sysupgrade/Rollback Verification ===")
+        mt76_syms = subprocess.check_output(["arm-linux-gnueabi-nm", str(ko_map["mt76.ko"])], text=True)
+        require(" mt76_get_mtd_eeprom_by_magic" in mt76_syms, "mt76.ko missing mt76_get_mtd_eeprom_by_magic")
+        for mod in ("mt7603e.ko", "mt7615-common.ko"):
+            msyms = subprocess.check_output(["arm-linux-gnueabi-nm", str(ko_map[mod])], text=True)
+            require(" U mt76_get_mtd_eeprom_by_magic" in msyms, f"{mod} does not call mt76_get_mtd_eeprom_by_magic")
+
+        # Verify mt7603e.ko imports outer_io_lock/outer_io_unlock (L2C deadlock fix in mt7603_tx_hang)
+        m7603_syms = subprocess.check_output(["arm-linux-gnueabi-nm", str(ko_map["mt7603e.ko"])], text=True)
+        require(" U outer_io_lock" in m7603_syms and " U outer_io_unlock" in m7603_syms,
+                "mt7603e.ko missing outer_io_lock/outer_io_unlock (L2C deadlock hazard)")
+        m7603_dis = subprocess.check_output(
+            ["arm-linux-gnueabi-objdump", "-d", "-r", str(ko_map["mt7603e.ko"])], text=True
+        )
+        require("R_ARM_CALL\touter_io_lock" in m7603_dis, "mt7603e.ko has no outer_io_lock call site")
+
+        # Verify platform.sh & zte-return-to-stock critical invariants
+        plat_txt = (sq_dir / "lib/upgrade/platform.sh").read_text()
+        require('RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump"' in plat_txt,
+                "platform.sh missing RAMFS_COPY_BIN for head/tr/nanddump")
+        require("mtd erase rootfs_data" not in plat_txt,
+                "platform.sh must not erase stale rootfs_data partition")
+        require('mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write' in plat_txt,
+                "platform.sh missing mtd -s -j UPGRADE_BACKUP preservation")
+        rts_txt = (sq_dir / "usr/sbin/zte-return-to-stock").read_text()
+        require("exp_c1" in rts_txt and "exp_c2" in rts_txt,
+                "zte-return-to-stock missing crc1+crc2 verification")
+
+        # Live QEMU-ARM test of OpenWrt busybox CRC32 + platform.sh h196a_verify_hdr_file
+        # Wrap busybox applets in shell functions so execution uses the built ARM busybox under qemu-arm.
+        valid_hdr = td / "valid.hdr"
+        valid_hdr.write_bytes(hdr)
+        bad_hdr = td / "bad.hdr"
+        bad_bytes = bytearray(hdr)
+        bad_bytes[0x1f4] ^= 0x01  # corrupt serial -> breaks crc2
+        bad_hdr.write_bytes(bad_bytes)
+
+        bb = str(sq_dir / "bin/busybox")
+        test_sh = f"""
+set -eu
+. "{sq_dir}/lib/upgrade/platform.sh"
+h196a_verify_hdr_file "{valid_hdr}"
+if h196a_verify_hdr_file "{bad_hdr}"; then
+    echo "ERROR_ACCEPTED_BAD_CRC2"
+    exit 1
+fi
+echo "HDR_CRC_TEST_OK"
+"""
+        import shutil as _shutil
+        qemu_bin = _shutil.which("qemu-arm") or "/usr/bin/qemu-arm"
+        crc_out = subprocess.check_output(
+            [qemu_bin, "-L", str(sq_dir), bb, "sh", "-c", test_sh],
+            env={"QEMU_LD_PREFIX": str(sq_dir), "PATH": f"{sq_dir}/bin:{sq_dir}/usr/bin"},
+            text=True,
+        ).strip()
+        require("HDR_CRC_TEST_OK" in crc_out, f"QEMU-ARM platform.sh header CRC test failed: {crc_out}")
+        print("PASS T5: mt7603e L2C outer_io_lock verified, mt7603e+mt7615e raw wifi MTD caldata loader verified, "
+              "platform.sh RAMFS_COPY_BIN/new_data_off/UPGRADE_BACKUP verified, and busybox header CRC1+CRC2 verified under qemu-arm!")
 
 
 if __name__ == "__main__":

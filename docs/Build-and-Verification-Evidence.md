@@ -1,6 +1,6 @@
-# H196A V9 — Bằng chứng biên dịch và kiểm định T0–T4
+# H196A V9 — Bằng chứng biên dịch, rà soát sâu và kiểm định T0–T5
 
-- **Ngày thực hiện:** 14/12/2026
+- **Ngày thực hiện:** 15/12/2026
 - **Firmware gốc đối chứng:** `zxhnh196a_hv900_fv900c8_vn1_firmware.bin` (`V9.0.0C8_VN1`, SHA-256 `7148b5742d697c3aea82824727303470b6c33a2291e3b0c88b60a446e362261b`)
 - **Mã nguồn ghim cố định:**
   - OpenWrt Sanechips PR #25469 (`ghahramani/openwrt`): `6b062ab3c4248edbb04fabe73045b2429de2ed4b` (Linux `6.18.66`)
@@ -9,32 +9,54 @@
 - **Gói chính trong ảnh:** `luci`, `kmod-mt7603`, `kmod-mt7615e`, `kmod-mt7663-firmware-ap`, `wpad-basic-mbedtls`, `mtd`, `nand-utils`, userspace ARM **soft-float** (`CONFIG_SOFT_FLOAT=y`).
 - **Tài liệu liên quan:** [goal.md](../goal.md), [Stock-forensics-and-QEMU-evidence.md](Stock-forensics-and-QEMU-evidence.md)
 
-## 1. Ảnh đầu ra và kiểm tra tái lập
+## 1. Ảnh đầu ra và kiểm tra tái lập (100% mã nguồn mở, không cần blob vendor offline)
 
-Bản build cục bộ (có tùy chọn nạp kèm 2 file EEPROM nền tách offline từ firmware gốc của chủ máy, không commit vào Git) sinh ra 3 tệp tại `bin/targets/sanechips/generic/`:
+Bản build thuần mã nguồn mở sinh ra 3 tệp tại `bin/targets/sanechips/generic/`:
 
 | Tệp | Kích thước | SHA-256 | Vai trò |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `1ea2d08e7bb86d52b7713e2b2583a141fba3fee589f477b6310c2fabf14961e4` | Ảnh nạp qua trang web firmware ZTE gốc `V9.0.0C8_VN1` (`< 20 MiB` giới hạn `/var` tmpfs) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.243.469 B (**7,86 MiB**) | `b0eec570c1e5bb5984beecfc37d401a13e34d12f053f199ec6a5e55706264ff8` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.867.663 B (**7,50 MiB**) | `d80ecd3595098f79a1cc27659a2e67b73f265c81cc5dc30315a9afa396a23df5` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `dd35c9bfa0f4162abe6ebc1e8d1b2902a211a9755b365dfbf1431a3d4d18165b` | Ảnh nạp qua trang web firmware ZTE gốc `V9.0.0C8_VN1` (`< 20 MiB` giới hạn `/var` tmpfs) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.243.469 B (**7,86 MiB**) | `1ddc86919ba63834b344995e0db809006e556a00dd2b2a4a0ad7c1d82d4fcc61` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ giữ cấu hình `UPGRADE_BACKUP`) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.867.719 B (**7,50 MiB**) | `54a8dfc8789a61bf8eb5237cf2d0abe3a7aaa77cddb9141d20d6d28bb1d86e8c` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
 
-- **Kiểm tra biên dịch tái lập (lần 2 sạch `target/linux/clean` + `package/base-files/clean`):** **ĐẠT — TRÙNG KHỚP BIT-FOR-BIT 100% (0 byte sai khác)** trên toàn bộ 8 tệp trong `sha256sums` (`factory.bin`, `sysupgrade.bin`, `initramfs.uImage`, `manifest`, `profiles.json`, `config.buildinfo`, `feeds.buildinfo`, `version.buildinfo`). Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
+- **Kiểm tra biên dịch tái lập (lần 2 sạch `package/kernel/mt76/clean` + `target/linux/clean` + `package/base-files/clean`):** **ĐẠT — TRÙNG KHỚP BIT-FOR-BIT 100% (0 byte sai khác)** trên toàn bộ 8 tệp trong `sha256sums`. Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
 
-## 2. Thiết kế lưu trữ dual-slot an toàn (`zte_dualslot.c`)
+## 2. Kết quả rà soát sâu toàn hệ thống & 5 lỗi nghiêm trọng đã phát hiện và vá triệt để
 
-Để ảnh factory hoạt động nhất quán bất kể `fw_flashing` gốc nạp vào **Slot A** (`0x00700000`) hay **Slot B** (`0x02000000`), nhân Linux 6.18 tích hợp parser MTD [zte_dualslot.c](../target/files/drivers/mtd/parsers/zte_dualslot.c) (`CONFIG_MTD_ZTE_DUALSLOT_PARTS=y`):
+Qua dịch ngược sâu `/bin/httpd`, `/bin/cspd`, `/bin/fw_flashing`, `/bin/wificali`, `/lib/libcommfun.so`, `/lib/libtagparam.so`, `/lib/modules/mt7603eap.ko`, `/lib/modules/mt7663_ap.ko`, bảng `zte_boardparam`/`synopsys_pcie` trong `vmlinux.bin`, cùng đối chiếu trực tiếp mã nguồn Linux 6.18.66 (`mtdpart.c`, `mtdsplit_squashfs.c`, `pcie-zx279128s.c`, `zx279128s-main.c`), `fstools`, `mtd` và `mt76`:
 
-- **Giữ nguyên chỉ đọc (`read-only`)** 5 phân vùng gốc khớp bảng MTD `vmlinux @ 0xc042f150`: `bootloader`, `tag` (gắn `nvmem-layout` `macaddr@1e`), `wifi`, `usercfg`, `defcfg`, cùng toàn bộ `peer_slot` (chứa firmware stock nguyên vẹn) và `unused_upper` (71 MiB vùng trên).
-- Quét hai slot 25 MiB theo đúng quy tắc `cspboot` (inner magic `+0xF4`, `crc1` `+0xA4`, chọn `serial` lớn nhất có SquashFS `hsqs` tại `slot + ALIGN(kSize, 128KiB)`).
-- Trong slot OpenWrt đang chạy:
-  - `kernel`: `slot + 0x000000` (4 MiB, `RO`)
-  - `rootfs`: `slot + 0x400000` (4,63 MiB SquashFS khớp `rSize` mà `cspboot` kiểm CRC, `RO`)
-  - `header`: `slot + 0x8a0000` (128 KiB chứa header ZTE 512 byte, `RW`)
-  - `rootfs_data`: `slot + 0x8c0000` (**16,25 MiB** trống hoàn toàn **sau** header — ghi overlay không bao giờ làm hỏng vùng CRC `rSize` của `cspboot`, không đụng header và không đụng `peer_slot` stock).
-- **Quay lại firmware gốc:** chạy `zte-return-to-stock` (xác minh `peer_slot` còn header ZTE hợp lệ trước khi xóa 128 KiB `header` của slot OpenWrt rồi reboot về stock `V9.0.0C8_VN1`).
+1. **Vá lỗi deadlock L2C-310 trên Wi-Fi 2,4 GHz (`mt7603/mac.c`):**
+   - Bản vá `001-wifi-mt76-serialize-register-reads-with-outer-cache.patch` của PR #25469 bỏ sót hai lệnh `readl(&q->regs->dma_idx)` và `readl(&q->regs->cpu_idx)` trong `mt7603_tx_hang()` (vì H3600 chỉ dùng `mt7915`). Trên ZX279128S dùng L2C-310 (`CONFIG_CACHE_L2X0_IO_LOCK=y`), mọi lệnh đọc PCIe không đi qua `outer_io_lock()` sẽ gây treo cứng CPU khi tranh chấp cache sync giữa 2 nhân.
+   - **Đã vá:** [900-mt76-h196a-l2c-lock-and-wifi-caldata.patch](../target/patches-mt76/900-mt76-h196a-l2c-lock-and-wifi-caldata.patch) chuyển cả 2 lệnh đọc sang `mt76_readl()` (`outer_io_lock()`/`outer_io_unlock()`).
 
-## 3. Kết quả kiểm định tự động T0–T4 trên chính tệp đầu ra
+2. **Vá lỗi tải factory calibration Wi-Fi (bỏ script chết `11-mt76-caldata`, nạp trực tiếp từ RAW MTD `wifi`):**
+   - `mt7603e` và `mt7615e`/`mt7663` **không gọi** `request_firmware("mediatek/mt7603_eeprom.bin")` hay `mt7663_eeprom.bin` nên script hotplug cũ là dead code; đồng thời dịch ngược `/bin/wificali` (`getwificalidata_fromflash @ 0x8e68`) và `mt7603eap.ko` (`RtmpChipOpsEepromHook` + `RtmpFlashRead`) chứng minh phân vùng `wifi` (`/dev/mtd2`) là **RAW SPI-NAND** (không phải JFFS2) với bố cục cố định:
+     - **2,4 GHz `MT7603E`:** offset `0x00000`, dài `0x200` (512 B), magic `0x7603` LE.
+     - **5 GHz `MT7613E/MT7663`:** offset `0x20000` (128 KiB), dài `0x600` (1536 B), magic `0x7663` LE.
+   - **Đã vá:** Bổ sung hàm `mt76_get_mtd_eeprom_by_magic()` trong [900-mt76-h196a-l2c-lock-and-wifi-caldata.patch](../target/patches-mt76/900-mt76-h196a-l2c-lock-and-wifi-caldata.patch) tự đọc đúng calibration thật của từng router từ RAW MTD `wifi` theo chip magic (`0x7603`/`0x7663`, kiểm tra bad block, hoạt động bất kể thứ tự `pcie0`/`pcie1`, fallback eFuse nếu flash trống) và gỡ bỏ script `11-mt76-caldata`.
+
+3. **Vá 3 lỗi chí mạng trong `sysupgrade` (`target/base-files/lib/upgrade/platform.sh`):**
+   - `/lib/upgrade/stage2` không tự sao chép `head`, `tr`, `nanddump` vào ramfs → trước đây mọi phép tính CRC32 (`gzip|tail|head`) và padding `0xFF` (`tr`) sẽ hỏng khi chạy thật trong ramfs.
+   - Trước đây `platform.sh` gọi `mtd erase rootfs_data` **sau** khi ghi slot mới → nếu `rootfs` mới lớn hơn bản cũ >= 128 KiB, phân vùng `rootfs_data` cũ của nhân đang chạy sẽ đè lên và **xóa hỏng ngay `rootfs`/`header` vừa ghi**.
+   - Trước đây `UPGRADE_BACKUP` (`/tmp/sysupgrade.tgz`) chỉ `echo` thông báo và bị mất khi reboot (không giữ được cấu hình).
+   - **Đã vá:** Khai báo `RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump"`; đệm header đủ 128 KiB; xóa chính xác vùng `[new_data_off, 25 MiB)` trên `/dev/mtd${fw_idx}` bằng `flash_erase` (tuyệt đối không đụng phân vùng `rootfs_data` cũ); dùng `mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write` với `JFFS2_EOF` tại đúng `new_data_off` để bảo toàn cấu hình chuẩn OpenWrt; và tự kiểm CRC1+CRC2 trước khi ghi flash.
+
+4. **Gia cố parser dual-slot (`target/files/drivers/mtd/parsers/zte_dualslot.c`):**
+   - Bổ sung kiểm tra đầy đủ cả **`crc1` (`+0xA4`) và `crc2` (`+0x1FC`)** khớp tuyệt đối `cspboot` (ngăn header ghi dở có `serial=0xffffffff` thắng slot hợp lệ).
+   - Bổ sung bước nhảy qua bad block SPI-NAND (`zte_advance_good_blocks`) khi tính địa chỉ `rootfs` sau `ALIGN(ksize, 128KiB)` byte logic.
+   - Khóa kích thước `rootfs` bằng đúng `ALIGN(rsize, 128KiB)` để `mtdsplit_squashfs` luôn tính `size == 0` và không bao giờ tách nhầm một `rootfs_data` thứ hai bên trong vùng CRC của `cspboot`.
+
+5. **Gia cố `zte-return-to-stock` (`target/base-files/usr/sbin/zte-return-to-stock`):**
+   - Đọc header `peer_slot` qua `nanddump --bb=skipbad` và xác minh đầy đủ **inner magic + `crc1` + `crc2`** (kèm in chuỗi phiên bản + `serial` stock) trước khi cho phép xóa `header` OpenWrt.
+
+## 3. Các thành phần đã đối chiếu xác nhận ĐÚNG (không có lỗi ẩn)
+
+- **Chuỗi web upgrade gốc (`httpd` → `cspd` → `fw_flashing`):** Đã kiểm tra toàn bộ callback đăng ký qua `upgradeEventListRegister`, `SetEnvPara` (chỉ ghi `UP_RESULT=FAIL:13` khi lỗi), `check_ver_board` (không gọi trong `main`, và `BitVidMap` đặt `0xFF`), `WriteVersion` (xóa sạch toàn bộ bank đích 25 MiB nên `rootfs_data` luôn sạch `0xFF` cho JFFS2 lần boot đầu), và `CspSwitchVersion` (xác nhận `cspboot` chỉ chọn slot qua header `serial`/`isNew`/`CRC`).
+- **Handoff boot & dòng lệnh nhân:** `CONFIG_ARM_APPENDED_DTB=y`, `CONFIG_ARM_ATAG_DTB_COMPAT=y`, `CONFIG_CMDLINE_FORCE=y` (`console=ttyAMA0,115200n8`), `CONFIG_MTD_ROOTFS_ROOT_DEV=y`, `CONFIG_JFFS2_FS=y` + `CONFIG_JFFS2_FS_WRITEBUFFER=y`, `uImage` `load=entry=0x40008000` khớp 100% `uImage` gốc.
+- **Định dạng `tag` & MAC:** Dịch ngược `_findParam` trong `libcommfun.so` xác nhận bản ghi TagParam đầu tiên (`0x0100`, 12 B header + 16 B record header + 2 B key = `0x1e`) đặt đúng Base MAC 6 byte tại `tag + 0x1e`; `nvmem-layout` gắn qua `parts[idx].of_node`; `mac80211` có patch `120-cfg80211_allow_perm_addr_change.patch` cho phép `05-fix-wifi-mac` ghi `/sys${DEVPATH}/macaddress`.
+- **Ethernet (`zx279128s-main.c`) & PCIe (`pcie-zx279128s.c`):** `port0=wan`, `port1..3=lan1..3`, `port4=disabled` sạch; `pcie-zx279128s.c` xử lý chia sẻ GPIO `-EBUSY` và thả `GPIO 53`/`GPIO 55` ở mức HIGH giống `zte_boardparam` mặc định; `pinmux+0x0c` bit 14 (`pcie0`) và bit 1 (`pcie1`) khớp chính xác `synopsys_pcie_controller_setting`.
+
+## 4. Kết quả kiểm định tự động T0–T5 trên chính tệp đầu ra
 
 Lệnh chạy: `python3 scripts/verify-h196a-release.py --stock-bin ... --stock-extract ... --factory ... --sysupgrade ... --initramfs ...`
 
@@ -43,20 +65,21 @@ Lệnh chạy: `python3 scripts/verify-h196a-release.py --stock-bin ... --stock-
 | **T0** | SHA-256 + 6 CRC32 firmware gốc; trích trực tiếp bảng LED/nút/WAN/MTD từ `vmlinux` gốc lúc chạy | Đảo 1 bit từng vùng (`check-stock.py`) | **Đạt** |
 | **T1** | Mở DTB gắn cuối zImage bên trong `factory.bin` (`10.263 B`), đối chiếu `memory@40000000=128MiB`, LED (`red=gpio2:8`, `green=gpio0:8`, `blue=gpio0:12` active-low), nút (`reset=gpio0:6`, `wps=gpio0:10` active-low), Ethernet (`port0=wan`, `port1..3=lan1..3`, `port4=disabled`), `pcie0/1=okay`, 5 phân vùng MTD gốc `read-only`, `zte,slot-a/b` | Đưa `stock.dtb` vào → bị từ chối | **Đạt** |
 | **T2** | Kiểm tra `factory.bin` (`8,63 MiB < 20 MiB`), `signlen=0`, uImage `0x40008000`, `hsqs`, quy tắc căn `cspboot`; `sysupgrade.bin` tar; `initramfs.uImage` `load=entry=0x44008000` | Kiểm tra CRC & giới hạn kích thước | **Đạt** |
-| **T3** | Chạy **chính `/bin/cspd` gốc** và **chính `/bin/fw_flashing` gốc** dưới `qemu-arm` trên tệp `factory.bin` thật: `cspd` trả về `0/0/0/0`; `fw_flashing` nạp cả 2 chiều `Bank A→B` (`0x2000000`, header `0x28a0000`) và `Bank B→A` (`0x700000`, header `0xfa0000`) với `CheckFile success! Check fw_header success!`, bảo toàn 100% vùng ngoài bank đích; kiểm tra thuật toán `zte_dualslot` tách đúng `rootfs_data = 16,25 MiB` và giữ nguyên stock ở `peer_slot` | 7 mẫu hỏng: giữ nguyên `V9.0.0C8_VN1` (`rc=11`), sai `key1` (`rc=10`), đảo 1 bit `crc1`/`crc2`/kernel/rootfs/magic (`rc=8`) → **7/7 bị chặn** | **Đạt** |
-| **T4** | Giải nén SquashFS trực tiếp từ `factory.bin`, kiểm tra đủ `luci`, `uhttpd`, `dropbear`, `mt7603e.ko`, `mt7615e.ko`, `mt7603_e1/e2.bin`, `mt7663_n9/pr2h_rebb.bin`, script mạng/LED/calibration/`sysupgrade`/`zte-return-to-stock`, kiểm tra cú pháp `sh -n`, xác nhận ELF **soft-float ABI** và chạy thực thi `busybox` OpenWrt dưới `qemu-arm` | Thiếu tệp bắt buộc hoặc sai ABI sẽ dừng `FAIL` | **Đạt** |
+| **T3** | Chạy **chính `/bin/cspd` gốc** và **chính `/bin/fw_flashing` gốc** dưới `qemu-arm` trên tệp `factory.bin` thật: `cspd` trả về `0/0/0/0`; `fw_flashing` nạp cả 2 chiều `Bank A→B` (`0x2000000`, header `0x28a0000`, `serial=6`) và `Bank B→A` (`0x700000`, header `0xfa0000`, `serial=7`) với `CheckFile success! Check fw_header success!`, bảo toàn 100% vùng ngoài bank đích | 7 mẫu hỏng: giữ nguyên `V9.0.0C8_VN1` (`rc=11`), sai `key1` (`rc=10`), đảo 1 bit `crc1`/`crc2`/kernel/rootfs/magic (`rc=8`) → **7/7 bị chặn** | **Đạt** |
+| **T4** | Giải nén SquashFS trực tiếp từ `factory.bin`, kiểm tra đủ `luci`, `uhttpd`, `dropbear`, `mt76.ko`, `mt7603e.ko`, `mt7615e.ko`, `mt7615-common.ko`, `mt7603_e1/e2.bin`, `mt7663_n9/pr2h_rebb.bin`, `nanddump`/`flash_erase`/`mtd`, script mạng/LED/`sysupgrade`/`zte-return-to-stock`, không còn `11-mt76-caldata`, kiểm tra `sh -n`, xác nhận ELF **soft-float ABI** và chạy `busybox` OpenWrt dưới `qemu-arm` | Thiếu tệp bắt buộc hoặc sai ABI sẽ dừng `FAIL` | **Đạt** |
+| **T5** | Kiểm tra nhị phân module trong SquashFS: `mt76.ko` cung cấp `mt76_get_mtd_eeprom_by_magic`, cả `mt7603e.ko` và `mt7615-common.ko` đều import nó; `mt7603e.ko` import & gọi `outer_io_lock`/`outer_io_unlock`; kiểm tra bất biến `platform.sh` (`RAMFS_COPY_BIN`, không còn `mtd erase rootfs_data`, có `mtd -s -j`) & `zte-return-to-stock` (`crc1+crc2`); chạy thực thi live `busybox` OpenWrt trên `qemu-arm` để gọi `h196a_verify_hdr_file` trên header thật của `factory.bin` | Đảo 1 bit `serial` làm hỏng `crc2` → bị `h196a_verify_hdr_file` trên `qemu-arm` từ chối | **Đạt** |
 
-## 4. Trạng thái đối chiếu theo `goal.md` (trung thực trước khi phát hành)
+## 5. Trạng thái đối chiếu theo `goal.md` (trung thực trước khi phát hành)
 
 | Tiêu chí trong `goal.md` | Trạng thái hiện tại | Ghi chú |
 |---|---|---|
-| Build tái lập | **Đạt** | Đã ghim OpenWrt + feeds `packages`/`luci`; build sạch 2 lần trùng khớp SHA-256 bit-for-bit 100%, đã lưu [h196a-v9.manifest](h196a-v9.manifest) |
-| Kiểm định tĩnh & giả lập web gốc (T0–T4) | **Đạt** | Đã chứng minh trên chính `/bin/cspd` & `/bin/fw_flashing` gốc dưới `qemu-arm` |
+| Build tái lập | **Đạt** | Thuần mã nguồn mở, ghim OpenWrt + feeds `packages`/`luci`; build sạch 2 lần trùng khớp SHA-256 bit-for-bit 100%, đã lưu [h196a-v9.manifest](h196a-v9.manifest) |
+| Kiểm định tĩnh, rà soát sâu & giả lập (T0–T5) | **Đạt** | Đã chứng minh trên chính `/bin/cspd` & `/bin/fw_flashing` gốc và `busybox`/`mt76` OpenWrt dưới `qemu-arm` |
 | Khởi động thử trên bo thật (`initramfs` / UART) | **Chưa chạy** | Cần bo H196A V9 thật |
 | Lưu trữ & phục hồi trên bo thật | **Chưa chạy** | Cần sao lưu NAND và thử `zte-return-to-stock` trên bo thật |
 | Cài từ trang web ZTE trên bo thật | **Chưa chạy** | Cần nạp `factory.bin` qua trình duyệt trên bo chạy `V9.0.0C8_VN1` thật |
 | Mạng, LuCI, SSH, LED, nút bấm trên bo thật | **Chưa chạy** | Cần đo thông lượng & kiểm tra từng jack vật lý trên bo thật |
-| Wi-Fi 2,4 GHz (MT7603E) & 5 GHz (MT7613E/MT7663) trên bo thật | **Chưa chạy** | Lưu ý trên H199A cùng SoC, 5 GHz MT7613/MT7663 từng có vấn đề ổn định link PCIe — cần stress test kỹ trên H196A V9 thật |
+| Wi-Fi 2,4 GHz (MT7603E) & 5 GHz (MT7613E/MT7663) trên bo thật | **Chưa chạy** | Cần kiểm chứng log tải factory EEPROM từ `wifi` MTD và stress test ổn định link PCIe 5 GHz trên bo H196A V9 thật |
 | Độ ổn định 24h + 10 cold boot + 10 reboot + vòng lặp `sysupgrade` | **Chưa chạy** | Bắt buộc đạt trước khi công bố ở mục GitHub Releases |
 
 **Không xuất bản GitHub Release** cho đến khi các mục trên bo thật đạt đủ bằng chứng theo [goal.md](../goal.md).

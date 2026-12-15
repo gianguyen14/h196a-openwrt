@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: H196A OpenWrt Port <h196a@openwrt.local>
+Date: Tue, 15 Dec 2026 09:00:00 +0700
+Subject: [PATCH] wifi: mt76: serialize mt7603 tx_hang reads and load ZTE H196A
+ V9 wifi MTD caldata
+
+1. mt7603_tx_hang() reads q->regs->dma_idx and q->regs->cpu_idx directly via
+   readl(), bypassing mt76_readl() / outer_io_lock(). On ZX279128S with an
+   L2C-310 (CONFIG_CACHE_L2X0_IO_LOCK), an unserialized PCIe read races with
+   L2 cache maintenance on the other CPU and deadlocks the SoC. Route both
+   reads through mt76_readl().
+
+2. On ZTE ZXHN H196A V9 (verified from stock /bin/wificali, mt7603eap.ko, and
+   mt7663_ap.ko), factory RF calibration EEPROMs live in raw SPI-NAND MTD
+   partition "wifi":
+     - MT7603E (2.4 GHz, magic 0x7603): offset 0x00000, size 0x200
+     - MT7613E/MT7663 (5 GHz, magic 0x7663): offset 0x20000, size 0x600
+   Load the matching factory EEPROM directly from MTD "wifi" when running on
+   zte,zxhn-h196a-v9 and no DT EEPROM was provided, checking chip magic so
+   both radios always get their exact calibration regardless of PCIe slot
+   ordering, and gracefully falling back to chip eFuse if blank.
+---
+--- a/mt76.h	2026-12-15 09:09:24.666116686 +0700
++++ b/mt76.h	2026-12-15 09:09:24.698763565 +0700
+@@ -1486,6 +1486,9 @@
+ int mt76_get_of_data_from_mtd(struct mt76_dev *dev, void *eep, int offset, int len);
+ int mt76_get_of_data_from_nvmem(struct mt76_dev *dev, void *eep,
+ 				const char *cell_name, int len);
++int mt76_get_mtd_eeprom_by_magic(struct mt76_dev *dev, const char *part,
++				 const u32 *offsets, size_t n_offsets,
++				 u16 expected_magic, int len);
+ 
+ struct mt76_queue *
+ mt76_init_queue(struct mt76_dev *dev, int qid, int idx, int n_desc,
+--- a/eeprom.c	2026-12-09 14:53:11.000000000 +0700
++++ b/eeprom.c	2026-12-15 09:09:24.698856838 +0700
+@@ -151,6 +151,62 @@
+ }
+ EXPORT_SYMBOL_GPL(mt76_get_of_data_from_nvmem);
+ 
++int mt76_get_mtd_eeprom_by_magic(struct mt76_dev *dev, const char *part,
++				 const u32 *offsets, size_t n_offsets,
++				 u16 expected_magic, int len)
++{
++#if IS_REACHABLE(CONFIG_MTD)
++	struct mtd_info *mtd;
++	u8 *tmp;
++	size_t i, retlen;
++	int ret = -ENOENT;
++
++	if (!dev->eeprom.data || len > dev->eeprom.size)
++		return -EINVAL;
++
++	mtd = get_mtd_device_nm(part);
++	if (IS_ERR(mtd))
++		return PTR_ERR(mtd);
++
++	tmp = kmalloc(len, GFP_KERNEL);
++	if (!tmp) {
++		put_mtd_device(mtd);
++		return -ENOMEM;
++	}
++
++	for (i = 0; i < n_offsets; i++) {
++		u32 off = offsets[i];
++
++		if ((u64)off + len > mtd->size)
++			continue;
++		if (mtd->erasesize &&
++		    mtd_block_isbad(mtd, off & ~(mtd->erasesize - 1)) > 0)
++			continue;
++
++		ret = mtd_read(mtd, off, len, &retlen, tmp);
++		if (mtd_is_bitflip(ret))
++			ret = 0;
++		if (!ret && retlen == len &&
++		    get_unaligned_le16(tmp) == expected_magic) {
++			memcpy(dev->eeprom.data, tmp, len);
++			dev_info(dev->dev,
++				 "loaded factory EEPROM (0x%04x, %dB) from mtd '%s' @ 0x%x\n",
++				 expected_magic, len, part, off);
++			ret = 0;
++			break;
++		}
++		ret = -ENOENT;
++	}
++
++	kfree(tmp);
++	put_mtd_device(mtd);
++	return ret;
++#else
++	return -ENOENT;
++#endif
++}
++EXPORT_SYMBOL_GPL(mt76_get_mtd_eeprom_by_magic);
++
+ static int mt76_get_of_eeprom(struct mt76_dev *dev, void *eep, int len)
+ {
+ 	struct device_node *np = dev->dev->of_node;
+--- a/mt7603/mac.c	2026-12-09 14:53:11.000000000 +0700
++++ b/mt7603/mac.c	2026-12-15 09:09:24.698934487 +0700
+@@ -1573,11 +1573,11 @@
+ 			continue;
+ 
+ 		prev_dma_idx = dev->tx_dma_idx[i];
+-		dma_idx = readl(&q->regs->dma_idx);
++		dma_idx = mt76_readl(&q->regs->dma_idx);
+ 		dev->tx_dma_idx[i] = dma_idx;
+ 
+ 		if (dma_idx == prev_dma_idx &&
+-		    dma_idx != readl(&q->regs->cpu_idx))
++		    dma_idx != mt76_readl(&q->regs->cpu_idx))
+ 			break;
+ 	}
+ 
+--- a/mt7603/eeprom.c	2026-12-09 14:53:11.000000000 +0700
++++ b/mt7603/eeprom.c	2026-12-15 09:09:24.699016362 +0700
+@@ -131,6 +131,14 @@
+ 	if (ret < 0)
+ 		return ret;
+ 
++	if (!ret && of_machine_is_compatible("zte,zxhn-h196a-v9")) {
++		static const u32 offsets[] = { 0x00000, 0x20000 };
++
++		mt76_get_mtd_eeprom_by_magic(&dev->mt76, "wifi", offsets,
++					     ARRAY_SIZE(offsets), 0x7603,
++					     MT7603_EEPROM_SIZE);
++	}
++
+ 	return mt7603_efuse_init(dev);
+ }
+ 
+--- a/mt7615/eeprom.c	2026-12-09 14:53:11.000000000 +0700
++++ b/mt7615/eeprom.c	2026-12-15 09:09:24.699058516 +0700
+@@ -81,6 +81,15 @@
+ 	if (ret < 0)
+ 		return ret;
+ 
++	if (!ret && is_mt7663(&dev->mt76) &&
++	    of_machine_is_compatible("zte,zxhn-h196a-v9")) {
++		static const u32 offsets[] = { 0x20000, 0x00000 };
++
++		mt76_get_mtd_eeprom_by_magic(&dev->mt76, "wifi", offsets,
++					     ARRAY_SIZE(offsets), 0x7663,
++					     MT7663_EEPROM_SIZE);
++	}
++
+ 	return mt7615_efuse_init(dev, addr);
+ }
+ 

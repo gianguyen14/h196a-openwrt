@@ -5,8 +5,9 @@
  * Preserves all fixed read-only factory partitions from Device Tree (including
  * their of_node links so nvmem-layout cells like tag/macaddr@1e bind cleanly),
  * scans the two 25 MiB ZTE firmware slots (Slot A and Slot B) for valid 512B
- * ZTE version headers whose rootfs starts with plaintext SquashFS ("hsqs"),
- * selects the slot with the highest serial (matching cspboot), and exposes:
+ * ZTE version headers (verifying inner magic, crc1, and crc2, matching cspboot)
+ * whose rootfs starts with plaintext SquashFS ("hsqs"), selects the slot with
+ * the highest serial, and exposes:
  *   - firmware     (active 25 MiB slot, RW for validated sysupgrade)
  *   - kernel       (active slot kernel extent, RO)
  *   - rootfs       (active slot SquashFS covered by cspboot rSize CRC, RO)
@@ -15,9 +16,11 @@
  *   - peer_slot    (inactive peer slot holding stock firmware, RO)
  *   - unused_upper (flash above Slot B, RO)
  *
- * Keeping rootfs_data strictly AFTER the version header guarantees overlay
- * writes never invalidate cspboot's rootfs CRC, never corrupt the slot header,
- * never touch the untouched stock peer slot, and never touch upper NAND.
+ * Keeping rootfs_data strictly AFTER the version header and sizing rootfs to
+ * the exact padded rSize prevents mtdsplit_squashfs from ever creating a
+ * rogue overlay inside cspboot's CRC window, guarantees overlay writes never
+ * invalidate cspboot's rootfs CRC, never corrupt the slot header, never touch
+ * the untouched stock peer slot, and never touch upper NAND.
  */
 
 #include <linux/crc32.h>
@@ -34,6 +37,7 @@
 #define ZTE_HDR_CRC1_OFF	0xa4
 #define ZTE_HDR_MAGIC_OFF	0xf4
 #define ZTE_HDR_SERIAL_OFF	0x1f4
+#define ZTE_HDR_CRC2_OFF	0x1fc
 #define SQUASHFS_MAGIC_LE	0x73717368U /* "hsqs" */
 
 static const u8 zte_inner_magic[16] = {
@@ -55,14 +59,40 @@ static u32 zte_crc32(const void *buf, size_t len)
 	return crc32(~0U, buf, len) ^ ~0U;
 }
 
+/*
+ * Advance logical_len good bytes from base inside [base, limit), skipping
+ * SPI-NAND bad eraseblocks the same way fw_flashing and cspboot do.
+ */
+static bool zte_advance_good_blocks(struct mtd_info *master, u64 base,
+				    u64 limit, u64 logical_len, u64 *out_phys)
+{
+	u64 phys = base;
+	u64 good = 0;
+
+	while (phys + master->erasesize <= limit) {
+		if (mtd_block_isbad(master, phys) > 0) {
+			phys += master->erasesize;
+			continue;
+		}
+		if (good == logical_len) {
+			*out_phys = phys;
+			return true;
+		}
+		good += master->erasesize;
+		phys += master->erasesize;
+	}
+
+	return false;
+}
+
 static bool zte_probe_slot(struct mtd_info *master, u64 base, u64 size,
 			   struct zte_slot_probe *res)
 {
 	u8 *hdr;
-	u64 off;
+	u64 off, rootfs_phys = 0;
 	size_t retlen;
-	u32 ksize, rsize, crc1, serial, fs_magic;
-	u64 rootfs_rel;
+	u32 ksize, rsize, crc1, crc2, serial, fs_magic;
+	u64 rootfs_rel, rsize_aligned;
 
 	memset(res, 0, sizeof(*res));
 	if (!master->erasesize || base + size > master->size)
@@ -87,6 +117,10 @@ static bool zte_probe_slot(struct mtd_info *master, u64 base, u64 size,
 		if (zte_crc32(hdr, ZTE_HDR_CRC1_OFF) != crc1)
 			continue;
 
+		crc2 = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_CRC2_OFF));
+		if (zte_crc32(hdr, ZTE_HDR_CRC2_OFF) != crc2)
+			continue;
+
 		ksize = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_KSIZE_OFF));
 		rsize = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_RSIZE_OFF));
 		serial = le32_to_cpup((__le32 *)(hdr + ZTE_HDR_SERIAL_OFF));
@@ -95,19 +129,25 @@ static bool zte_probe_slot(struct mtd_info *master, u64 base, u64 size,
 		res->serial = serial;
 		res->hdr_off = off;
 
-		/* cspboot derives rootfs start as slot + ALIGN(ksize, erasesize) */
+		/* cspboot derives rootfs start as ALIGN(ksize, erasesize) good bytes */
 		rootfs_rel = ALIGN((u64)ksize, master->erasesize);
+		rsize_aligned = ALIGN((u64)rsize, master->erasesize);
 		if (rootfs_rel >= master->erasesize &&
-		    base + rootfs_rel < off &&
-		    rsize >= master->erasesize &&
-		    base + rootfs_rel + rsize <= off) {
-			if (!mtd_read(master, base + rootfs_rel, sizeof(fs_magic),
+		    rsize_aligned >= master->erasesize &&
+		    zte_advance_good_blocks(master, base, off, rootfs_rel, &rootfs_phys) &&
+		    rootfs_phys + rsize_aligned <= off) {
+			if (!mtd_read(master, rootfs_phys, sizeof(fs_magic),
 				      &retlen, (u8 *)&fs_magic) &&
 			    retlen == sizeof(fs_magic) &&
 			    le32_to_cpu((__le32)fs_magic) == SQUASHFS_MAGIC_LE) {
 				res->is_openwrt = true;
-				res->rootfs_off = base + rootfs_rel;
-				res->rootfs_size = off - (base + rootfs_rel);
+				res->rootfs_off = rootfs_phys;
+				/*
+				 * Cap rootfs to exact rsize_aligned so mtdsplit_squashfs
+				 * computes size==0 and never splits a duplicate rootfs_data
+				 * inside cspboot's CRC-checked region.
+				 */
+				res->rootfs_size = rsize_aligned;
 			}
 		}
 		break;

@@ -9,6 +9,14 @@ set -eu
 INNER_MAGIC="333333336666666699999999cccccccc"
 EBS=$((0x20000))
 
+hex_slice() {
+	dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | hexdump -v -e '1/1 "%02x"'
+}
+
+crc32_hex() {
+	gzip -1 -c | tail -c 8 | head -c 4 | hexdump -v -e '1/1 "%02x"'
+}
+
 peer_idx=$(find_mtd_index peer_slot)
 hdr_idx=$(find_mtd_index header)
 
@@ -19,20 +27,45 @@ fi
 
 peer_dev="/dev/mtd${peer_idx}"
 peer_size=$(cat "/sys/class/mtd/mtd${peer_idx}/size")
+tmp_hdr="/tmp/zte-peer-hdr.$$.bin"
+trap 'rm -f "$tmp_hdr"' EXIT
+
 off=0
 found=0
+ver=""
+serial=""
 while [ "$off" -lt "$peer_size" ]; do
-	magic=$(dd if="$peer_dev" bs=1 skip=$((off + 0xf4)) count=16 2>/dev/null | hexdump -v -e '16/1 "%02x"')
+	if command -v nanddump >/dev/null 2>&1; then
+		nanddump -q -l 512 -s "$off" --bb=skipbad -f "$tmp_hdr" "$peer_dev" 2>/dev/null || {
+			off=$((off + EBS))
+			continue
+		}
+	else
+		dd if="$peer_dev" of="$tmp_hdr" bs=512 skip=$((off / 512)) count=1 2>/dev/null || {
+			off=$((off + EBS))
+			continue
+		}
+	fi
+
+	magic=$(hex_slice "$tmp_hdr" $((0xf4)) 16)
 	if [ "$magic" = "$INNER_MAGIC" ]; then
-		found=1
-		echo "Verified valid stock ZTE header in peer_slot at offset $(printf '0x%x' "$off")."
-		break
+		exp_c1=$(hex_slice "$tmp_hdr" $((0xa4)) 4)
+		got_c1=$(dd if="$tmp_hdr" bs=1 count=$((0xa4)) 2>/dev/null | crc32_hex)
+		exp_c2=$(hex_slice "$tmp_hdr" $((0x1fc)) 4)
+		got_c2=$(dd if="$tmp_hdr" bs=1 count=$((0x1fc)) 2>/dev/null | crc32_hex)
+		if [ "$exp_c1" = "$got_c1" ] && [ "$exp_c2" = "$got_c2" ]; then
+			ver=$(dd if="$tmp_hdr" bs=1 skip=$((0x10)) count=32 2>/dev/null | tr -dc '[:print:]')
+			serial=$(dd if="$tmp_hdr" bs=1 skip=$((0x1f4)) count=4 2>/dev/null | hexdump -v -e '1/4 "%u"')
+			found=1
+			echo "Verified valid stock ZTE header in peer_slot @ $(printf '0x%x' "$off") (version='${ver}', serial=${serial}, crc1+crc2 OK)."
+			break
+		fi
 	fi
 	off=$((off + EBS))
 done
 
 if [ "$found" -ne 1 ]; then
-	echo "ERROR: no valid ZTE header found in peer_slot; refusing to erase OpenWrt header!" >&2
+	echo "ERROR: no CRC-verified ZTE header found in peer_slot; refusing to erase OpenWrt header!" >&2
 	exit 1
 fi
 
