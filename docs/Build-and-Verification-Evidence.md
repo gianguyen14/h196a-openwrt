@@ -1,5 +1,7 @@
 # H196A V9 — Bằng chứng biên dịch, rà soát sâu và kiểm định T0–T5
 
+> Tài liệu lịch sử trước khi tách DTB RAM. Xem [giới hạn, sai khác SHA-256 và kiểm tra mới](RAM-validation.md). Chưa xác nhận cài web trên máy thật.
+
 - **Ngày thực hiện:** 15/12/2026
 - **Firmware gốc đối chứng:** `zxhnh196a_hv900_fv900c8_vn1_firmware.bin` (`V9.0.0C8_VN1`, SHA-256 `7148b5742d697c3aea82824727303470b6c33a2291e3b0c88b60a446e362261b`)
 - **Mã nguồn ghim cố định:**
@@ -15,11 +17,11 @@ Bản build thuần mã nguồn mở sinh ra 3 tệp tại `bin/targets/sanechip
 
 | Tệp | Kích thước | SHA-256 | Vai trò |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `dd35c9bfa0f4162abe6ebc1e8d1b2902a211a9755b365dfbf1431a3d4d18165b` | Ảnh nạp qua trang web firmware ZTE gốc `V9.0.0C8_VN1` (`< 20 MiB` giới hạn `/var` tmpfs) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `dd35c9bfa0f4162abe6ebc1e8d1b2902a211a9755b365dfbf1431a3d4d18165b` | Ảnh thử nghiệm dành cho mục tiêu cài qua web firmware ZTE gốc `V9.0.0C8_VN1` (`< 20 MiB` giới hạn `/var` tmpfs) |
 | `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.243.469 B (**7,86 MiB**) | `1ddc86919ba63834b344995e0db809006e556a00dd2b2a4a0ad7c1d82d4fcc61` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ giữ cấu hình `UPGRADE_BACKUP`) |
 | `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.867.719 B (**7,50 MiB**) | `54a8dfc8789a61bf8eb5237cf2d0abe3a7aaa77cddb9141d20d6d28bb1d86e8c` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
 
-- **Kiểm tra biên dịch tái lập (lần 2 sạch `package/kernel/mt76/clean` + `target/linux/clean` + `package/base-files/clean`):** **ĐẠT — TRÙNG KHỚP BIT-FOR-BIT 100% (0 byte sai khác)** trên toàn bộ 8 tệp trong `sha256sums`. Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
+- **Kiểm tra biên dịch tái lập (lần 2 sạch `package/kernel/mt76/clean` + `target/linux/clean` + `package/base-files/clean`):** báo cáo cũ ghi nhận hash trùng sau khi làm sạch một phần trên toàn bộ 8 tệp trong `sha256sums`. Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
 
 ## 2. Kết quả rà soát sâu toàn hệ thống & 5 lỗi nghiêm trọng đã phát hiện và vá triệt để
 
@@ -49,7 +51,7 @@ Qua dịch ngược sâu `/bin/httpd`, `/bin/cspd`, `/bin/fw_flashing`, `/bin/wi
 5. **Gia cố `zte-return-to-stock` (`target/base-files/usr/sbin/zte-return-to-stock`):**
    - Đọc header `peer_slot` qua `nanddump --bb=skipbad` và xác minh đầy đủ **inner magic + `crc1` + `crc2`** (kèm in chuỗi phiên bản + `serial` stock) trước khi cho phép xóa `header` OpenWrt.
 
-## 3. Các thành phần đã đối chiếu xác nhận ĐÚNG (không có lỗi ẩn)
+## 3. Các thành phần đã đối chiếu tĩnh trong bản trước
 
 - **Chuỗi web upgrade gốc (`httpd` → `cspd` → `fw_flashing`):** Đã kiểm tra toàn bộ callback đăng ký qua `upgradeEventListRegister`, `SetEnvPara` (chỉ ghi `UP_RESULT=FAIL:13` khi lỗi), `check_ver_board` (không gọi trong `main`, và `BitVidMap` đặt `0xFF`), `WriteVersion` (xóa sạch toàn bộ bank đích 25 MiB nên `rootfs_data` luôn sạch `0xFF` cho JFFS2 lần boot đầu), và `CspSwitchVersion` (xác nhận `cspboot` chỉ chọn slot qua header `serial`/`isNew`/`CRC`).
 - **Handoff boot & dòng lệnh nhân:** `CONFIG_ARM_APPENDED_DTB=y`, `CONFIG_ARM_ATAG_DTB_COMPAT=y`, `CONFIG_CMDLINE_FORCE=y` (`console=ttyAMA0,115200n8`), `CONFIG_MTD_ROOTFS_ROOT_DEV=y`, `CONFIG_JFFS2_FS=y` + `CONFIG_JFFS2_FS_WRITEBUFFER=y`, `uImage` `load=entry=0x40008000` khớp 100% `uImage` gốc.
@@ -73,7 +75,7 @@ Lệnh chạy: `python3 scripts/verify-h196a-release.py --stock-bin ... --stock-
 
 | Tiêu chí trong `goal.md` | Trạng thái hiện tại | Ghi chú |
 |---|---|---|
-| Build tái lập | **Đạt** | Thuần mã nguồn mở, ghim OpenWrt + feeds `packages`/`luci`; build sạch 2 lần trùng khớp SHA-256 bit-for-bit 100%, đã lưu [h196a-v9.manifest](h196a-v9.manifest) |
+| Build tái lập | **Chưa xác minh** | Xem [đối chiếu hash CI](RAM-validation.md) và [manifest cục bộ](h196a-v9.manifest) |
 | Kiểm định tĩnh, rà soát sâu & giả lập (T0–T5) | **Đạt** | Đã chứng minh trên chính `/bin/cspd` & `/bin/fw_flashing` gốc và `busybox`/`mt76` OpenWrt dưới `qemu-arm` |
 | Khởi động thử trên bo thật (`initramfs` / UART) | **Chưa chạy** | Cần bo H196A V9 thật |
 | Lưu trữ & phục hồi trên bo thật | **Chưa chạy** | Cần sao lưu NAND và thử `zte-return-to-stock` trên bo thật |

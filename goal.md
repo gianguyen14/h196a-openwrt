@@ -10,7 +10,7 @@ Mục tiêu 100% nghĩa là mọi tiêu chí dưới đây có bằng chứng đ
 
 ## Tiêu chí nghiệm thu
 
-- [x] **Build tái lập.** Ghim mã nguồn, patch, cấu hình, toolchain và phụ thuộc. Build sạch hai lần, đối chiếu SHA-256 hoặc giải trình từng sai khác. Lưu log và manifest. *(Đã đạt bit-for-bit trên máy build ngày 14/12/2026; xem [Build-and-Verification-Evidence.md](docs/Build-and-Verification-Evidence.md) và [h196a-v9.manifest](docs/h196a-v9.manifest).)*
+- [ ] **Build tái lập.** Ghim mã nguồn, patch, cấu hình, toolchain và phụ thuộc. Build sạch hai lần, đối chiếu SHA-256 hoặc giải trình từng sai khác. Lưu log và manifest. Báo cáo trước chỉ làm sạch một số thành phần. [Hash CI và hash cục bộ khác nhau](docs/RAM-validation.md).
 - [ ] **Khởi động thử.** Xác nhận phạm vi RAM, vùng dự trữ, console, SMP và watchdog trên H196A V9. Boot initramfs đến shell, thu log và xác nhận máy vẫn trở lại stock sau khi tắt nguồn.
 - [ ] **Lưu trữ và phục hồi.** Đối chiếu NAND ID, ECC, bad block, sơ đồ MTD, cơ chế chọn firmware và dữ liệu riêng từng máy. Kiểm tra bản sao lưu và thực hành phục hồi trên máy thử. Bảo toàn bootloader, MAC và hiệu chuẩn RF.
 - [ ] **Cài từ web ZTE.** Ghi nhận đường cập nhật hợp lệ của stock, các yêu cầu về định dạng, model và xác thực. Dùng đúng file factory ứng viên trên trang web stock của bo thật. Ghi lại kết quả nhận file, cập nhật, reboot, LAN và đăng nhập LuCI. Kiểm tra xử lý file lỗi và sai model trong môi trường cô lập, trước mọi thao tác ghi.
