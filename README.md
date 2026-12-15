@@ -45,6 +45,7 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 - [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)
 - [Kiểm thử độc lập với dữ liệu mô phỏng](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/board-tests.yml)
 - [Firmware gốc và khả năng port](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
+- [Đối chiếu 5 bản NAND C3, C5, C6, C10, C18](docs/NAND-dumps.md)
 - [R0 và giới hạn mô phỏng](docs/R0-evidence.md)
 - [Kiểm tra thành phần firmware gốc bằng QEMU-ARM](docs/Stock-forensics-and-QEMU-evidence.md)
 - [Ghi nhận T0–T5 của bản trước](docs/Build-and-Verification-Evidence.md)
