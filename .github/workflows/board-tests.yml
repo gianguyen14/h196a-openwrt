@@ -1,0 +1,50 @@
+name: H196A V9 board and image regression tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/board-tests.yml'
+      - 'scripts/check-boards.sh'
+      - 'scripts/check-full.py'
+      - 'scripts/check-r0.py'
+      - 'scripts/dt-bindings.sha256'
+      - 'scripts/ram-report.sh'
+      - 'scripts/stage-ram.sh'
+      - 'scripts/test-ram.py'
+      - 'scripts/test-upgrade-guards.sh'
+      - 'target/dts/**'
+      - 'target/base-files/lib/upgrade/platform.sh'
+      - 'r0/*.dts'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact project and OpenWrt revisions
+        run: |
+          git init --object-format=sha256 -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git init -q "$RUNNER_TEMP/soc"
+          git -C "$RUNNER_TEMP/soc" fetch --no-tags --depth=1 https://github.com/ghahramani/openwrt.git 6b062ab3c4248edbb04fabe73045b2429de2ed4b
+          git -C "$RUNNER_TEMP/soc" checkout -q --detach FETCH_HEAD
+      - name: Fetch Linux v6.18 headers and check pinned hashes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler
+          mkdir "$RUNNER_TEMP/includes"
+          cd "$RUNNER_TEMP/includes"
+          while read -r hash header; do
+            source="$header"
+            if [[ "$header" = dt-bindings/input/linux-event-codes.h ]]; then
+              source=uapi/linux/input-event-codes.h
+            fi
+            curl --retry 3 --create-dirs -fsSL "https://raw.githubusercontent.com/torvalds/linux/v6.18/include/$source" -o "$header"
+          done < "$GITHUB_WORKSPACE/scripts/dt-bindings.sha256"
+          sha256sum --strict -c "$GITHUB_WORKSPACE/scripts/dt-bindings.sha256"
+      - name: Compile all board trees and run synthetic failure cases
+        run: bash scripts/check-boards.sh "$RUNNER_TEMP/soc" "$RUNNER_TEMP/includes"
