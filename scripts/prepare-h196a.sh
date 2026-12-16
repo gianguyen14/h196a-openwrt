@@ -83,6 +83,7 @@ for setting in \
     TARGET_ROOTFS_INITRAMFS \
     TARGET_ROOTFS_SQUASHFS \
     PACKAGE_luci \
+    PACKAGE_kmod-nft-offload \
     PACKAGE_kmod-mt7603 \
     PACKAGE_kmod-mt7615e \
     PACKAGE_kmod-mt7663-firmware-ap \

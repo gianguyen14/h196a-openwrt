@@ -1,6 +1,7 @@
 """Verify locally built H196A outputs without accessing a modem or writing flash."""
 import argparse
 import hashlib
+import lzma
 from pathlib import Path
 import struct
 import subprocess
@@ -72,6 +73,30 @@ def uimage(data, addr):
     return payload[off:]
 
 
+def check_ppe(zimage):
+    """Look inside the XZ kernel, ignoring magic constants in the ARM stub."""
+    magic = b"\xfd7zXZ\0"
+    start = 0
+    while (pos := zimage.find(magic, start)) >= 0:
+        start = pos + len(magic)
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=256 << 20)
+        try:
+            raw = decoder.decompress(zimage[pos:], max_length=64 << 20)
+        except lzma.LZMAError:
+            continue
+        if decoder.eof and all(b"hardware flow offload " + state in raw
+                               for state in (b"enabled", b"disabled")):
+            print("PASS built-in PPE enable/disable messages in XZ kernel")
+            return
+    raise ValueError("missing PPE markers in XZ kernel")
+
+
+def check_flow_modules(modules):
+    required = {"nf_flow_table.ko", "nf_flow_table_inet.ko", "nft_flow_offload.ko"}
+    require(required <= modules, f"missing flow modules: {sorted(required - modules)}")
+    print("PASS nftables flow offload modules")
+
+
 def sysupgrade(path):
     with tarfile.open(path, "r:") as tar:
         names = tar.getnames()
@@ -90,7 +115,9 @@ def sysupgrade(path):
         require(kernel[:32] == bytes.fromhex("33333333cccccccc88888888dddddddd")
                 + b"\xff" * 16, "invalid kernel marker")
         require(root[:4] == b"hsqs", "SquashFS magic")
-        return uimage(kernel[32:], 0x40008000), root
+        tree = uimage(kernel[32:], 0x40008000)
+        check_ppe(kernel[96:-len(tree)])
+        return tree, root
 
 
 def userspace(tmp, root):
@@ -108,6 +135,7 @@ def userspace(tmp, root):
                  "lib/firmware/mt7603_e1.bin", "lib/firmware/mt7603_e2.bin"):
         require((fs / name).exists(), "missing " + name)
     modules = {p.name for p in (fs / "lib/modules").rglob("*.ko")}
+    check_flow_modules(modules)
     require({"mt7603e.ko", "mt7615e.ko", "mt7615-common.ko", "mt76.ko"} <= modules,
             "radio modules missing")
     busybox = fs / "bin/busybox"
@@ -142,7 +170,7 @@ def main():
     upgrade = artifact("-squashfs-sysupgrade.bin")
     manifest = artifact(".manifest").read_text()
     packages = {line.split()[0] for line in manifest.splitlines() if line.strip()}
-    needed = set("luci uhttpd dropbear firewall4 dnsmasq ppp-mod-pppoe kmod-nft-nat "
+    needed = set("luci uhttpd dropbear firewall4 dnsmasq ppp-mod-pppoe kmod-nft-nat kmod-nft-offload "
                  "kmod-mt7603 kmod-mt7615e kmod-mt7663-firmware-ap wpad-basic-mbedtls".split())
     require(not needed - packages, f"missing packages: {sorted(needed - packages)}")
     with tempfile.TemporaryDirectory() as d:
