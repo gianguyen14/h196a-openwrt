@@ -62,3 +62,28 @@ def exercise(qemu, image, fd, log, marker, second):
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
+
+
+def observe_failure(qemu, image, fd, log):
+    """Capture the isolated failure without supplying any serial input."""
+    command = [qemu, *MACHINE, '-monitor', 'none', '-serial', 'stdio', '-kernel', image]
+    env = dict(os.environ, H196A_LAB_STATE_FD=str(fd))
+    env.pop('H196A_LAB_OEM', None)
+    env.pop('H196A_LAB_NAND', None)
+    with log.open('wb') as output:
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,
+                                 stderr=subprocess.STDOUT, env=env, pass_fds=(fd,))
+        try:
+            until = time.monotonic() + 60
+            while time.monotonic() < until and child.poll() is None:
+                if b'Kernel panic' in log.read_bytes():
+                    break
+                time.sleep(.25)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()

@@ -1,4 +1,5 @@
 """Offline unit checks. No modem, private NAND, or VM needed."""
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -45,6 +46,28 @@ class TestLab(unittest.TestCase):
             (folder / 'SHA256SUMS').write_text('bad input\n')
             with self.assertRaisesRegex(RuntimeError, 'manifest size'):
                 parts(folder, folder)
+
+    def test_reference_evidence(self):
+        path = Path(__file__).resolve().parents[1] / 'docs/vm-lab-results.json'
+        evidence = json.loads(path.read_text())
+        rows = evidence['openwrt']
+        self.assertEqual(len(rows), 10)
+        self.assertEqual({(r['source'], r['boot']) for r in rows},
+                         {(f'V9.0.0C{i}_VN1', boot) for i in (3, 5, 6, 10, 18)
+                          for boot in (1, 2)})
+        for row in rows:
+            self.assertTrue(passed(row))
+            self.assertEqual(row['initial_tmpfs'], row['boot'] == 1)
+            for field in ('marker_ok', 'luci_login', 'outside_overlay_unchanged',
+                          'readback_128_mib', 'overlay_jffs2', 'slot_a'):
+                self.assertFalse(passed(dict(row, **{field: False})))
+            for key in row['errors']:
+                self.assertFalse(passed(dict(row, errors={key: 1})))
+            self.assertFalse(passed(dict(row, http=500)))
+        fault = evidence['negative_control']
+        self.assertEqual(fault['panic'], 1)
+        self.assertTrue(fault['root_mount_panic'] and fault['vfs_error_19'])
+        self.assertFalse(fault['squashfs'] or fault['procd'] or fault['slot_a'])
 
     def test_anchors_required(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,6 +2,10 @@
 
 **Đang thử nghiệm. Chưa có file được xác nhận cài qua web ZTE V9.0.0C8_VN1.** Chỉ kiểm tra trên bo thử đúng phiên bản. Giữ nguyên firmware gốc trên máy đang sử dụng.
 
+[Kết quả giả lập H196A V9](docs/VM-lab-2026-12-16.md) · [Mã chạy thử](vm/README.md)
+
+Đã ghi trên năm bản sao NAND ảo và khởi động OpenWrt thành công 10/10 lượt. Máy ảo nạp trực tiếp kernel đọc lại từ NAND. Chưa kiểm tra trình cập nhật ZTE hoặc bootloader. Gói CI `QEMU-ONLY` lưu một ngày, chỉ chứa hai đĩa thử nghiệm. Không dùng chúng trên thiết bị thật.
+
 | Bản | Chức năng | Giới hạn |
 |---|---|---|
 | [R0](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/r0.yml) | ARM zImage, initramfs, UART. Tắt NAND, Ethernet và PCIe | Thử RAM đầu tiên. Chưa xác nhận địa chỉ nạp trên máy thật |
@@ -43,7 +47,7 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 
 ## Bằng chứng
 
-- [Thử web ZTE trên 5 dump trong QEMU, dừng trước upload](docs/VM-web-2026-12-16.md)
+- [Thử nghiệm trước với máy virt, dừng trước upload](docs/VM-web-2026-12-16.md)
 - [Mục tiêu và tiêu chí phát hành](goal.md)
 - [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)
 - [Kiểm thử độc lập với dữ liệu mô phỏng](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/board-tests.yml)

@@ -8,7 +8,7 @@ import re
 import secrets
 import tempfile
 
-from console import exercise
+from console import exercise, observe_failure
 from program import AUDIT, BASE, CHECK, END, SIZE, fixture, parts, program, require, volatile
 
 
@@ -49,7 +49,31 @@ def passed(result):
             and len(result['ports']) == 4 and not any(result['errors'].values()))
 
 
-def one(tmp, guest, qemu, folder, source, repeat=True):
+def negative_control(tmp, qemu, image, readback, revision):
+    """Change only an anonymous copy, after the normal 128 MiB comparison."""
+    bad = bytearray(readback)
+    offset = BASE + (4 << 20)
+    require(bad[offset:offset+4] == b'hsqs', 'unexpected rootfs')
+    bad[offset] ^= 1
+    log = tmp / 'negative.log'
+    with volatile(bad) as fd:
+        observe_failure(qemu, image, fd, log)
+    observed = summarize(log)
+    text = log.read_text(errors='replace')
+    result = dict(source=revision, control='squashfs_magic_bit0',
+                  readback_128_mib=True, nand=observed['nand'],
+                  slot_a=observed['slot_a'], squashfs=observed['squashfs'],
+                  procd=observed['procd'], panic=observed['errors']['panic'],
+                  vfs_error_19='unknown-block(0,0): error -19' in text,
+                  root_mount_panic='Kernel panic - not syncing: VFS: Unable to mount root fs' in text)
+    print(json.dumps(result, sort_keys=True), flush=True)
+    require(result['nand'] and result['root_mount_panic'] and result['vfs_error_19']
+            and result['panic'] == 1 and not any(result[k] for k in
+            ('slot_a', 'squashfs', 'procd')), 'unexpected negative control')
+    return result
+
+
+def one(tmp, guest, qemu, folder, source, repeat=True, negative=False):
     revision = AUDIT['inspect'](source)['B']['version']
     kernel, root = parts(folder, tmp)
     body = fixture(kernel, root)
@@ -61,6 +85,8 @@ def one(tmp, guest, qemu, folder, source, repeat=True):
     # Direct ARM kernel handoff. Neither Boot ROM nor U-Boot executes.
     image = tmp / 'boot.zImage'
     image.write_bytes(k[96:])
+    if negative:
+        return negative_control(tmp, qemu, image, readback, revision)
     marker = secrets.token_hex(12)
     results = []
     overlay = BASE + len(body)
@@ -90,11 +116,15 @@ if __name__ == '__main__':
     parser.add_argument('--qemu', type=Path, required=True, help='custom QEMU binary')
     parser.add_argument('--guest', type=Path, required=True, help='unpacked Debian armhf packages')
     parser.add_argument('--components', type=Path, required=True, help='trusted CI artifact directory')
-    parser.add_argument('--once', action='store_true', help='omit second boot and persistence check')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--negative-only', action='store_true',
+                      help='expect VFS panic on a one-bit fault in a disposable RAM copy')
+    mode.add_argument('--once', action='store_true', help='omit second boot and persistence check')
     parser.add_argument('inputs', type=Path, nargs='+', help='private NAND ZIP or BIN')
     args = parser.parse_args()
     os.umask(0o077)
     for path in args.inputs:
         for dump in AUDIT['load'](path):
             with tempfile.TemporaryDirectory() as work:
-                one(Path(work), args.guest, args.qemu.resolve(), args.components, dump, not args.once)
+                one(Path(work), args.guest, args.qemu.resolve(), args.components, dump,
+                    repeat=not args.once, negative=args.negative_only)
