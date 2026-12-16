@@ -6,6 +6,7 @@ on:
     paths:
       - 'target/**'
       - 'scripts/check-full.py'
+      - 'scripts/stage-vm.sh'
       - 'scripts/test-upgrade-guards.sh'
       - 'scripts/stage-ram.sh'
       - 'scripts/prepare-h196a.sh'
@@ -31,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential bison flex libncurses-dev libssl-dev \
             python3 python3-setuptools rsync unzip zlib1g-dev file wget gawk \
-            gettext xsltproc device-tree-compiler squashfs-tools qemu-user
+            gettext xsltproc device-tree-compiler squashfs-tools qemu-user qemu-utils
       - name: Prepare pinned H196A V9 OpenWrt tree
         run: bash scripts/prepare-h196a.sh "$RUNNER_TEMP/openwrt-h196a"
       - name: Compile full H196A V9 OpenWrt images
@@ -64,3 +65,13 @@ jobs:
           cmp SHA256SUMS "$RUNNER_TEMP/ram/SHA256SUMS"
           sha256sum --strict -c "$RUNNER_TEMP/ram/SHA256SUMS"
           diff -qr "$RUNNER_TEMP/ram" .
+
+      - name: Convert verified components to temporary QEMU test disks
+        run: bash scripts/stage-vm.sh "$RUNNER_TEMP/openwrt-h196a/bin/targets/sanechips/generic" "$RUNNER_TEMP/vm"
+      - name: Save QEMU disks for off-device tests
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: h196a-v9-QEMU-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vm/
+          if-no-files-found: error
+          retention-days: 1

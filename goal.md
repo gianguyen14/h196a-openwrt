@@ -8,6 +8,15 @@ Mục tiêu 100% nghĩa là mọi tiêu chí dưới đây có bằng chứng đ
 
 [Phân tích gói firmware gốc](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md) xác nhận ZX279128S, hai nhân Cortex-A9 và cấu hình stock dùng 128 MiB RAM. Chưa có bản cài nào được xác nhận hoạt động trên H196A V9.
 
+## Mốc kế tiếp — thử OpenWrt trong máy ảo
+
+- [ ] Khởi động firmware gốc từ dump trong môi trường cô lập. Xác minh các thiết bị ảo, dịch vụ web ZTE và phân biệt lỗi mô hình với lỗi của image.
+- [ ] Thử ghi kernel và SquashFS của bản build vào NAND mô phỏng. Đối chiếu dữ liệu đọc lại, các vùng còn lại và kết quả sau khi khởi động mới.
+- [ ] Kiểm tra init, LuCI và log OpenWrt. Ghi rõ kernel, DTB, phần cứng thay thế và mọi bước không đi qua web gốc.
+- [ ] Thử đường nâng cấp web OEM trong VM khi có đầy đủ dịch vụ và phiên quản trị hợp lệ. Theo dõi lỗi qua từng bước tải lên, xác thực, ghi và khởi động lại.
+
+Kết quả của máy ảo chỉ dùng cho giai đoạn thử nghiệm. Giữ dump và thông tin riêng ngoài GitHub. Không đưa factory hoặc sysupgrade vào gói thử nghiệm.
+
 ## Tiêu chí nghiệm thu
 
 - [ ] **Build tái lập.** Ghim mã nguồn, patch, cấu hình, toolchain và phụ thuộc. Build sạch hai lần, đối chiếu SHA-256 hoặc giải trình từng sai khác. Lưu log và manifest. Báo cáo trước chỉ làm sạch một số thành phần. [Hash CI và hash cục bộ khác nhau](docs/RAM-validation.md).
