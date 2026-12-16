@@ -17,9 +17,9 @@ Bản build thuần mã nguồn mở sinh ra 3 tệp tại `bin/targets/sanechip
 
 | Tệp | Kích thước | SHA-256 | Vai trò |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `dd35c9bfa0f4162abe6ebc1e8d1b2902a211a9755b365dfbf1431a3d4d18165b` | Ảnh thử nghiệm dành cho mục tiêu cài qua web firmware ZTE gốc `V9.0.0C8_VN1` (`< 20 MiB` giới hạn `/var` tmpfs) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.243.469 B (**7,86 MiB**) | `1ddc86919ba63834b344995e0db809006e556a00dd2b2a4a0ad7c1d82d4fcc61` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ giữ cấu hình `UPGRADE_BACKUP`) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.867.719 B (**7,50 MiB**) | `54a8dfc8789a61bf8eb5237cf2d0abe3a7aaa77cddb9141d20d6d28bb1d86e8c` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `044df749d227a1bbe8da7d5c43d1c3edb1e33aa470c050c4b351d05903bc4274` | Ảnh nạp qua web firmware ZTE gốc `C3..C13` / `P3_ZT196` (`< 20 MiB` giới hạn `/var` tmpfs, `version=V9.0.0C99_OWRT`) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.243.469 B (**7,86 MiB**) | `9f1019aa3dcc925a0e07e3bd91e8fb322ae5830c5b612873d5a4200fd5a9378e` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ giữ cấu hình `UPGRADE_BACKUP`) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.867.471 B (**7,50 MiB**) | `16beb36b98597f2795ce48ae2616bcab9be5e83369793b53de7d42d50acdc9af` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
 
 - **Kiểm tra biên dịch tái lập (lần 2 sạch `package/kernel/mt76/clean` + `target/linux/clean` + `package/base-files/clean`):** báo cáo cũ ghi nhận hash trùng sau khi làm sạch một phần trên toàn bộ 8 tệp trong `sha256sums`. Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
 
