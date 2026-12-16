@@ -1,0 +1,51 @@
+name: Verify pinned H196A RAM artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/check-ramfs.py'
+      - '.github/workflows/verify-ram.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: r0
+            run: '49512336328'
+            sha: '05b617e6d446e1639b4d34cafcc59a3e0563ab2cf5831a700d3b861c93afd40b'
+          - profile: full
+            run: '49531372019'
+            sha: '565321875491bc23fe319200a0f040b9c495dc075d88ae48299b991a90da6481'
+    steps:
+      - name: Check out the exact project revision
+        run: |
+          git init --object-format=sha256 -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Retrieve pinned RAM-only output
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          name: h196a-v9-${{ matrix.profile }}-RAM-ONLY-${{ matrix.run }}-1
+          path: ${{ runner.temp }}/ram/
+      - name: Check published image hash and archived files
+        run: |
+          cd "$RUNNER_TEMP/ram"
+          sha256sum --strict -c SHA256SUMS
+          images=(*-initramfs.?Image)
+          test "${#images[@]}" = 1
+          echo "${{ matrix.sha }}  ${images[0]}" | sha256sum --strict -c -
+      - name: Inspect embedded newc archive and run its BusyBox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          python3 scripts/check-ramfs.py --qemu "$RUNNER_TEMP/ram"/*-initramfs.?Image

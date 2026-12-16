@@ -1,0 +1,144 @@
+[
+  {
+    "rootfs": "C3",
+    "nand": "C3",
+    "stock_kernel_console_bytes": 0,
+    "stock_kernel_trace_ends_in_uart_loop": true,
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  },
+  {
+    "rootfs": "C5",
+    "nand": "C5",
+    "stock_kernel_console_bytes": 0,
+    "stock_kernel_trace_ends_in_uart_loop": true,
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  },
+  {
+    "rootfs": "C6",
+    "nand": "C6",
+    "stock_kernel_console_bytes": 0,
+    "stock_kernel_trace_ends_in_uart_loop": true,
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  },
+  {
+    "rootfs": "C10",
+    "nand": "C10",
+    "stock_kernel_console_bytes": 0,
+    "stock_kernel_trace_ends_in_uart_loop": true,
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  },
+  {
+    "rootfs": "C18",
+    "nand": "C18",
+    "stock_kernel_console_bytes": 0,
+    "stock_kernel_trace_ends_in_uart_loop": true,
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  },
+  {
+    "rootfs": "C8",
+    "nand": "C10",
+    "pid1": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 3,
+      "init_pid1_checks": 3
+    },
+    "diagnostic": {
+      "nand_readback_sha256_equal": true,
+      "loopback_control_ok": true,
+      "missing_loadtype": true,
+      "http_get_refused": 4,
+      "config_jffs2_mounted": true,
+      "incompatible_module_count": 6,
+      "plugin_load_message": true,
+      "httpd_exit": 139,
+      "segfault_reported": true
+    }
+  }
+]

@@ -8,6 +8,8 @@
 | [Full RAM](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/build-h196a.yml) | uImage, LuCI, mạng dây, driver Wi-Fi 2,4/5 GHz và DTB riêng với bảy phân vùng chỉ đọc | Chỉ thử sau R0. Cần đo trên bo thật để xác nhận lưu trữ, mạng và RF |
 | Factory và sysupgrade | Đầu ra phòng thử nghiệm của bản full | Không đưa vào artifact tải xuống. Chưa kiểm chứng cài đặt, nâng cấp hay phục hồi |
 
+[Hai bản RAM đã kiểm tra, đường tải và SHA-256](docs/RAM-validation.md) · [Kết quả chạy lại BusyBox từ cả hai artifact](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49546432343)
+
 ## Kiểm tra bản thử
 
 Chọn run thành công trong bảng trên. Tải gói có tên chứa `RAM-ONLY` tại mục **Artifacts**, giải nén rồi chạy trong thư mục vừa giải nén trên Linux.
@@ -41,6 +43,7 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 
 ## Bằng chứng
 
+- [Thử web ZTE trên 5 dump trong QEMU, dừng trước upload](docs/VM-web-2026-12-16.md)
 - [Mục tiêu và tiêu chí phát hành](goal.md)
 - [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)
 - [Kiểm thử độc lập với dữ liệu mô phỏng](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/board-tests.yml)
