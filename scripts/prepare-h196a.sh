@@ -13,6 +13,11 @@ git fetch --depth=1 https://github.com/ghahramani/openwrt.git "$revision"
 git checkout -q --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = "$revision"
 
+# Pin SOURCE_DATE_EPOCH explicitly in version.date for reproducible builds
+git log -1 --no-show-signature --format=%ct > version.date
+SOURCE_DATE_EPOCH=$(cat version.date)
+test "$SOURCE_DATE_EPOCH" = "1797101579"
+
 # Pin exact feed commits (reproducible builds + fast shallow fetch via GitHub mirror)
 PACKAGES_REV=38964b237e86f50b710b6784c883f0235d6435dd
 LUCI_REV=87d7143d757972ffe29e266bb2f84a26cec22b51
@@ -65,6 +70,10 @@ if ! grep -Fxq "CONFIG_MTD_ZTE_DUALSLOT_PARTS=y" "$target/config-6.18"; then
     echo "CONFIG_MTD_ZTE_DUALSLOT_PARTS=y" >> "$target/config-6.18"
 fi
 
+# Normalize overlay timestamps to pinned SOURCE_DATE_EPOCH and force targetinfo refresh
+find "$target" package/kernel/mt76/patches -exec touch -hcd "@${SOURCE_DATE_EPOCH}" {} +
+rm -rf tmp
+
 cp "$project/target/seed.config" .config
 make defconfig
 
@@ -76,11 +85,29 @@ for setting in \
     PACKAGE_luci \
     PACKAGE_kmod-mt7603 \
     PACKAGE_kmod-mt7615e \
-    PACKAGE_kmod-mt7663-firmware-ap; do
+    PACKAGE_kmod-mt7663-firmware-ap \
+    BUILDBOT \
+    REPRODUCIBLE_DEBUG_INFO; do
     if ! grep -Fxq "CONFIG_${setting}=y" .config; then
         echo "Missing required config setting: CONFIG_${setting}=y" >&2
         exit 1
     fi
 done
+
+for unset_setting in \
+    ALL_NONSHARED \
+    ALL_KMODS \
+    COLLECT_KERNEL_DEBUG \
+    SIGNED_PACKAGES \
+    SIGN_EACH_PACKAGE \
+    SIGN_FIRMWARE; do
+    if grep -Fxq "CONFIG_${unset_setting}=y" .config; then
+        echo "Unexpected enabled config setting: CONFIG_${unset_setting}=y" >&2
+        exit 1
+    fi
+done
+
+grep -Fxq 'CONFIG_KERNEL_BUILD_USER="builder"' .config || { echo "CONFIG_KERNEL_BUILD_USER not pinned" >&2; exit 1; }
+grep -Fxq 'CONFIG_KERNEL_BUILD_DOMAIN="buildhost"' .config || { echo "CONFIG_KERNEL_BUILD_DOMAIN not pinned" >&2; exit 1; }
 
 echo "Prepared H196A V9 OpenWrt build tree at $source_tree"

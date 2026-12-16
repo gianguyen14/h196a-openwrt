@@ -1,4 +1,5 @@
 apk-mbedtls - 3.0.5-r5
+attendedsysupgrade-common - 10
 base-files - 1~6b062ab
 busybox - 1.38.0-r7
 ca-bundle - 20260816-r2
@@ -14,7 +15,7 @@ iw - 6.17-r1
 jansson4 - 2.15.1-r1
 jshn - 2026.11.27~18441876-r1
 jsonfilter - 2026.03.16~b9034210-r1
-kernel - 6.18.66~f765ee4539e71b2328d6b6ca54e9af86-r1
+kernel - 6.18.66~7085bafecbed7631280c9dda421a2792-r1
 kmod-cfg80211 - 6.18.66.7.2-r21
 kmod-crypto-aead - 6.18.66-r1
 kmod-crypto-ccm - 6.18.66-r1
@@ -81,6 +82,7 @@ libudebug - 2026.09.25~6726e98a
 libustream-mbedtls20201210 - 2026.03.01~99f1c0db-r1
 logd - 2026.11.15~b0635f42-r1
 luci - 26.347.80851~87d7143
+luci-app-attendedsysupgrade - 26.347.80851~87d7143
 luci-app-firewall - 26.347.80851~87d7143
 luci-app-package-manager - 26.347.80851~87d7143
 luci-base - 26.347.80851~87d7143
@@ -100,6 +102,7 @@ nftables-json - 1.1.7-r1
 odhcp6c - 2026.06.27~10a52220-r5
 odhcpd-ipv6only - 2026.12.05~d9dd1aa8-r2
 openwrt-keyring - 2025.12.10~f0670054-r1
+owut - 2026.11.26~66b7fee4-r1
 ppp - 2.5.5-r2
 ppp-mod-pppoe - 2.5.5-r2
 procd - 2026.12.09~bcbe3eda-r1
@@ -109,6 +112,7 @@ rpcd - 2026.10.28~469d7852-r1
 rpcd-mod-file - 2026.10.28~469d7852-r1
 rpcd-mod-iwinfo - 2026.10.28~469d7852-r1
 rpcd-mod-luci - 20261212-r1
+rpcd-mod-rpcsys - 2026.10.28~469d7852-r1
 rpcd-mod-rrdns - 20170710
 rpcd-mod-ucode - 2026.10.28~469d7852-r1
 ubi-utils - 2.3.1-r1
@@ -126,12 +130,12 @@ ucode-mod-nl80211 - 2026.11.30~dcfb42fc-r1
 ucode-mod-rtnl - 2026.11.30~dcfb42fc-r1
 ucode-mod-ubus - 2026.11.30~dcfb42fc-r1
 ucode-mod-uci - 2026.11.30~dcfb42fc-r1
+ucode-mod-uclient - 2026.11.27~bdfafcd6-r1
 ucode-mod-uloop - 2026.11.30~dcfb42fc-r1
 uhttpd - 2026.11.05~93b05e0b-r2
 uhttpd-mod-ubus - 2026.11.05~93b05e0b-r2
 urandom-seed - 3
 urngd - 2025.10.03~f17e33d9-r1
-usign - 2025.10.03~c4c72b1b-r1
 ustp - 2026.10.28~1be05eb1-r2
 wifi-scripts - 1.0-r6
 wireless-regdb - 2026.09.03-r1
