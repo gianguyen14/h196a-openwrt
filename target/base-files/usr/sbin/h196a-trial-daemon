@@ -1,0 +1,75 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Conservative first-boot trial timer for ZTE ZXHN H196A V9.
+# If the user does not run h196a-trial-keep (or press WPS) within the window,
+# invoke zte-return-to-stock --confirm-erase, which independently verifies that
+# peer_slot holds a valid stock ZTE header before erasing the active header.
+set -e
+
+ROOT="${H196A_TRIAL_ROOT:-}"
+TIMEOUT="${H196A_TRIAL_TIMEOUT:-900}"
+PROC_MTD="${H196A_TRIAL_PROC_MTD:-/proc/mtd}"
+LED_DIR="${H196A_TRIAL_LED:-/sys/class/leds/red:status}"
+RTS_BIN="${H196A_TRIAL_RTS_BIN:-/usr/sbin/zte-return-to-stock}"
+
+ARMED="${ROOT}/etc/h196a-trial-armed"
+COMMITTED="${ROOT}/etc/h196a-trial-committed"
+
+log_msg() {
+	command -v logger >/dev/null 2>&1 && logger -t h196a-trial "$1" || true
+}
+
+set_trial_led() {
+	if [ -d "$LED_DIR" ]; then
+		echo timer > "$LED_DIR/trigger" 2>/dev/null || true
+		echo 500 > "$LED_DIR/delay_on" 2>/dev/null || true
+		echo 500 > "$LED_DIR/delay_off" 2>/dev/null || true
+	fi
+}
+
+clear_trial_led() {
+	if [ -d "$LED_DIR" ]; then
+		echo none > "$LED_DIR/trigger" 2>/dev/null || true
+		echo 0 > "$LED_DIR/brightness" 2>/dev/null || true
+	fi
+}
+
+has_dualslot_mtd() {
+	[ -r "$PROC_MTD" ] || return 1
+	grep -q '"header"' "$PROC_MTD" && grep -q '"peer_slot"' "$PROC_MTD"
+}
+
+upgrade_in_progress() {
+	[ -n "$ROOT" ] && return 1
+	local f cmd
+	for f in /proc/[0-9]*/cmdline; do
+		[ -r "$f" ] || continue
+		cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+		case "$cmd" in
+		*sysupgrade*|*/lib/upgrade/stage2*|*/lib/upgrade/do_stage2*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+[ -f "$COMMITTED" ] && exit 0
+[ -f "$ARMED" ] || exit 0
+has_dualslot_mtd || exit 0
+
+set_trial_led
+log_msg "Trial boot armed (${TIMEOUT}s): run h196a-trial-keep or press WPS to keep OpenWrt."
+
+sleep "$TIMEOUT"
+
+if [ -f "$COMMITTED" ]; then
+	clear_trial_led
+	exit 0
+fi
+
+if upgrade_in_progress; then
+	log_msg "Sysupgrade in progress; deferring trial-boot auto-revert."
+	exit 0
+fi
+
+log_msg "Trial boot window expired without confirmation; invoking zte-return-to-stock --confirm-erase."
+exec "$RTS_BIN" --confirm-erase

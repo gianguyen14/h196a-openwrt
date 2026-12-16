@@ -158,6 +158,10 @@ def main():
             print(f"PASS cspd negative ({label:12s}): {field}={ns[field]} UpgradeCheckFirmware={ns['UpgradeCheckFirmware']}")
 
         # 3. Real fw_flashing emulation on 128 MiB virtual NAND: Bank A -> Bank B and Bank B -> Bank A
+        # Stock /bin/fw_flashing uses a 128-byte fixed path buffer (on router: /var/tmp/upgrade.bin),
+        # so stage a short symlink inside work/ to avoid host path-length truncation.
+        cand_short = work / "upgrade.bin"
+        cand_short.symlink_to(args.candidate.resolve())
         body = cand_bytes[0x214:]
         for direction, vs, sentinel, dst_start, dst_end, exp_serial in [
             ("A->B", vs_a, b"\xAA", 0x02000000, 0x03900000, 6),
@@ -165,7 +169,7 @@ def main():
         ]:
             nand = work / f"nand_{direction.replace('->', '_')}.bin"
             nand.write_bytes(sentinel * 0x08000000)
-            run_fw_flashing(args.rootfs, work / "emu_fw_flashing.so", vs, nand, args.candidate)
+            run_fw_flashing(args.rootfs, work / "emu_fw_flashing.so", vs, nand, cand_short)
             raw = nand.read_bytes()
             require(raw[:dst_start] == sentinel * dst_start, f"{direction}: lower protected NAND modified")
             require(raw[dst_end:] == sentinel * (0x08000000 - dst_end), f"{direction}: upper protected NAND modified")

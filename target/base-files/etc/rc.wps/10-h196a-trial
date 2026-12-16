@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# WPS button hook: during an uncommitted H196A trial boot, pressing WPS commits
+# OpenWrt (no network/SSH required) and stops further WPS handlers.
+
+ROOT="${H196A_TRIAL_ROOT:-}"
+KEEP_BIN="${H196A_TRIAL_KEEP_BIN:-/usr/sbin/h196a-trial-keep}"
+
+if [ -f "${ROOT}/etc/h196a-trial-armed" ] && [ ! -f "${ROOT}/etc/h196a-trial-committed" ]; then
+	"$KEEP_BIN"
+	exit $?
+fi
+
+exit 1

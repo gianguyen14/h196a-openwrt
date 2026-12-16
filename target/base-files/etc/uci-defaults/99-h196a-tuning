@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# H196A V9 performance defaults (software-only, safe). First-boot only.
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || exit 0
+
+uci -q batch <<-EOF
+	set firewall.@defaults[0].flow_offloading='1'
+	set network.globals.packet_steering='1'
+	commit firewall
+	commit network
+EOF
+
+exit 0

@@ -17,9 +17,9 @@ Bản build thuần mã nguồn mở sinh ra 3 tệp tại `bin/targets/sanechip
 
 | Tệp | Kích thước | SHA-256 | Vai trò |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `8482e9cc71a7d9f19c44336e7476dd40a806ffcfa3365db339ee7fc1d3ef509d` | Ảnh thử nghiệm dành cho mục tiêu cài qua web firmware ZTE gốc `V9.0.0C3..C13_VN1` / `P3_ZT196` (`< 20 MiB` giới hạn `/var` tmpfs) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.263.949 B (**7,88 MiB**) | `2fc19b0f436e86b105d2a4266b50fa17d2cc0e744d104d3bfdbe12a1d5da5055` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ giữ cấu hình `UPGRADE_BACKUP`) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.895.629 B (**7,53 MiB**) | `a7dd879efd207cd922c34cd20ffda8c1a66e346a02c950e2579179436177c710` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (**8,63 MiB**) | `54c89f9b72e6dabe33d2cda338298c2681d49d702a6eb04d03e05f1f5f85ce2f` | Ảnh thử nghiệm dành cho mục tiêu cài qua web firmware ZTE gốc `V9.0.0C3..C13_VN1` / `P3_ZT196` (`< 18 MiB`, an toàn với giới hạn `/var` tmpfs 20 MiB) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.274.189 B (**7,89 MiB**) | `736cf53076f49f273691197e06ff57d4d6ea1a11a6b6eb2643f3ead22c118b01` | Ảnh nâng cấp nội bộ trong OpenWrt (giữ nguyên `peer_slot` chứa stock, hỗ trợ `UPGRADE_BACKUP`, có read-back verify + tự retry) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.897.125 B (**7,53 MiB**) | `eae03bcbb2ca63609b391336d51291902580eb604852ee371ca3248309c1be11` | Ảnh chạy thử trên RAM qua U-Boot TFTP (`load=entry=0x44008000`, nằm trong 128 MiB) |
 
 - **Kiểm tra biên dịch tái lập xuyên môi trường (P3 — Đạt 3/3 bit-for-bit):** Đã khắc phục triệt để các nguồn sai khác giữa các cây build độc lập (`CONFIG_BUILDBOT=y` tránh chép khóa ECDSA tạm `public-key.pem`, tắt `SIGNED_PACKAGES`/`SIGN_EACH_PACKAGE`/`SIGN_FIRMWARE`, bật `CONFIG_REPRODUCIBLE_DEBUG_INFO=y` dùng `-ffile-prefix-map`, ghim `CONFIG_KERNEL_BUILD_USER="builder"`, `CONFIG_KERNEL_BUILD_DOMAIN="buildhost"`, ghim `version.date` = `1797101579`, đồng bộ mtime overlay trong `scripts/prepare-h196a.sh`). Đã build 2 cây hoàn toàn độc lập với đường dẫn/độ dài path, user/host và timezone khác nhau (`<build>/repro-A` với `KBUILD_BUILD_USER=alice KBUILD_BUILD_HOST=hostA TZ=UTC` so với `<build>/repro-B-longer-path` với `KBUILD_BUILD_USER=bob KBUILD_BUILD_HOST=hostB TZ=Asia/Ho_Chi_Minh`): **cả 3 tệp (`factory.bin`, `sysupgrade.bin`, `initramfs.uImage`) trùng khớp tuyệt đối từng byte (`cmp -s` = 0, lệch 0 byte, cùng SHA-256)**. Danh sách gói lưu tại [h196a-v9.manifest](h196a-v9.manifest).
 
@@ -50,6 +50,12 @@ Qua dịch ngược sâu `/bin/httpd`, `/bin/cspd`, `/bin/fw_flashing`, `/bin/wi
 
 5. **Gia cố `zte-return-to-stock` (`target/base-files/usr/sbin/zte-return-to-stock`):**
    - Đọc header `peer_slot` qua `nanddump --bb=skipbad` và xác minh đầy đủ **inner magic + `crc1` + `crc2`** (kèm in chuỗi phiên bản + `serial` stock) trước khi cho phép xóa `header` OpenWrt.
+
+6. **Cứng hóa hiệu năng & an toàn nạp web không-serial (đợt hardening):**
+   - **Hiệu năng mặc định (`99-h196a-tuning`):** bật `firewall.@defaults[0].flow_offloading='1'` (software offload) và `network.globals.packet_steering='1'` (trải softirq mạng 2 nhân Cortex-A9) ở lần boot đầu; giữ `flow_offloading_hw='0'` mặc định (PPE IPv4 `zx279128s-ppe.c` + `kmod-nft-offload` đã biên dịch sẵn, bật tay qua LuCI sau khi ổn định).
+   - **Read-back verify cho `sysupgrade` (`platform.sh`):** sau khi `mtd write`, đọc ngược streaming kernel (`-s 0`), rootfs (`-s "$kpad_size"`) và header 512 B (`-s "$body_size"`) từ `/dev/mtd${fw_idx}` (`--bb=skipbad`) so khớp CRC32; lệch lần 1 tự thử ghi lại 1 lần từ RAM; lệch cả lần 2 chủ động xóa block header mới (`flash_erase -q "$fw_dev" "$body_size" 1`) để `cspboot` fallback sạch về stock.
+   - **Trial-boot auto-revert 15 phút (`h196a-trial`, `h196a-trial-daemon`, `h196a-trial-keep`, hook nút WPS `10-h196a-trial`, `keep.d/h196a-trial`):** chỉ kích hoạt khi có `/etc/h196a-trial-armed`, chưa có `/etc/h196a-trial-committed`, và `/proc/mtd` có cả `header` + `peer_slot` (an toàn cho RAM-only `initramfs`); nhấp chậm LED đỏ `red:status`, chờ 15 phút; xác nhận qua `h196a-trial-keep` (đợi `/overlay` JFFS2) hoặc nhấn nút **WPS**; quá hạn tự gọi `zte-return-to-stock --confirm-erase`.
+   - **Kiểm định bổ sung:** `test-upgrade-guards.sh` PASS **52 layout + 9 serial + 5 read-back + 4 trial-boot** trên `sh`, `bash` và chính **BusyBox ARM OpenWrt** (`qemu-arm`).
 
 ## 3. Các thành phần đã đối chiếu tĩnh trong bản trước
 

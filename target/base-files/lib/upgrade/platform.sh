@@ -187,6 +187,84 @@ h196a_check_image() {
 	return 0
 }
 
+h196a_verify_slot_readback() {
+	local fw_dev="$1" kpad_size="$2" rpad_size="$3" hfile="$4"
+	local body_size=$((kpad_size + rpad_size))
+	local rb_hdr=/tmp/h196a-rb.$$.hdr
+	local want_k want_r want_c1 want_c2 got_k got_r got_c1 got_c2
+
+	want_k=$(h196a_hex "$hfile" $((0x3c)) 4) || return 1
+	want_r=$(h196a_hex "$hfile" $((0x48)) 4) || return 1
+	want_c1=$(h196a_hex "$hfile" $((0xa4)) 4) || return 1
+	want_c2=$(h196a_hex "$hfile" $((0x1fc)) 4) || return 1
+
+	got_k=$(nanddump -q --bb=skipbad -s 0 -l "$kpad_size" "$fw_dev" 2>/dev/null | \
+		tail -c +33 | h196a_crc32_le | hexdump -v -e '1/1 "%02x"') || return 1
+	[ "$got_k" = "$want_k" ] || {
+		echo "READ-BACK FAILED: kernel CRC mismatch (got=$got_k want=$want_k)" >&2
+		return 1
+	}
+
+	got_r=$(nanddump -q --bb=skipbad -s "$kpad_size" -l "$rpad_size" "$fw_dev" 2>/dev/null | \
+		h196a_crc32_le | hexdump -v -e '1/1 "%02x"') || return 1
+	[ "$got_r" = "$want_r" ] || {
+		echo "READ-BACK FAILED: rootfs CRC mismatch (got=$got_r want=$want_r)" >&2
+		return 1
+	}
+
+	h196a_read_hdr_at "$fw_dev" "$body_size" "$rb_hdr" || {
+		rm -f "$rb_hdr"
+		echo "READ-BACK FAILED: unable to read written slot header" >&2
+		return 1
+	}
+	if ! h196a_verify_hdr_file "$rb_hdr"; then
+		rm -f "$rb_hdr"
+		echo "READ-BACK FAILED: written slot header CRC/magic invalid" >&2
+		return 1
+	fi
+	got_c1=$(h196a_hex "$rb_hdr" $((0xa4)) 4) || { rm -f "$rb_hdr"; return 1; }
+	got_c2=$(h196a_hex "$rb_hdr" $((0x1fc)) 4) || { rm -f "$rb_hdr"; return 1; }
+	rm -f "$rb_hdr"
+	[ "$got_c1" = "$want_c1" ] && [ "$got_c2" = "$want_c2" ] || {
+		echo "READ-BACK FAILED: written slot header CRC mismatch" >&2
+		return 1
+	}
+	return 0
+}
+
+h196a_write_and_verify() {
+	local fw_idx="$1" fullfile="$2" kpad_size="$3" rpad_size="$4"
+	local body_size="$5" new_data_off="$6" remain_eb="$7" hfile="$8"
+	local fw_dev="/dev/mtd${fw_idx}"
+	local attempt=1 rc
+
+	while [ "$attempt" -le 2 ]; do
+		if [ "$attempt" -eq 2 ]; then
+			flash_erase -q "$fw_dev" "$body_size" 1 2>/dev/null || true
+		fi
+		mtd erase header || return 1
+		flash_erase -q "$fw_dev" "$new_data_off" "$remain_eb" || return 1
+		rc=0
+		if [ -n "${UPGRADE_BACKUP:-}" ]; then
+			mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write "$fullfile" firmware || rc=$?
+		else
+			mtd write "$fullfile" firmware || rc=$?
+		fi
+		if [ "$rc" -eq 0 ] && h196a_verify_slot_readback "$fw_dev" "$kpad_size" "$rpad_size" "$hfile"; then
+			return 0
+		fi
+		if [ "$attempt" -eq 1 ]; then
+			echo "READ-BACK WARNING: write/verify attempt 1 failed; retrying once from RAM..." >&2
+		fi
+		attempt=$((attempt + 1))
+	done
+
+	echo "READ-BACK FAILED: new slot CRC mismatch after retry — erasing new header so cspboot falls back to stock peer_slot" >&2
+	flash_erase -q "$fw_dev" "$body_size" 1 2>/dev/null || true
+	mtd erase header 2>/dev/null || true
+	return 1
+}
+
 h196a_do_upgrade() {
 	local tar_file="$1"
 	local board_dir fw_idx fw_off act_ser peer_ser new_ser tool
@@ -275,13 +353,8 @@ h196a_do_upgrade() {
 	h196a_layout || exit 1
 	[ "$(h196a_mtd_attr firmware offset)" = "$fw_off" ] || exit 1
 	[ "$(find_mtd_index firmware)" = "$fw_idx" ] || exit 1
-	mtd erase header || exit 1
-	flash_erase -q "/dev/mtd${fw_idx}" "$new_data_off" "$remain_eb" || exit 1
-	if [ -n "$UPGRADE_BACKUP" ]; then
-		mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write "$fullfile" firmware || exit 1
-	else
-		mtd write "$fullfile" firmware || exit 1
-	fi
+	h196a_write_and_verify "$fw_idx" "$fullfile" "$kpad_size" "$rpad_size" \
+		"$body_size" "$new_data_off" "$remain_eb" "$hfile" || exit 1
 }
 
 platform_check_image() {
