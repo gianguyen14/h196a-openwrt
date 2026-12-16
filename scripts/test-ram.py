@@ -1,6 +1,7 @@
 """Exercise the H196A image validators with synthetic headers and real compiled DTBs."""
 import argparse
 import io
+import lzma
 import os
 from pathlib import Path
 import runpy
@@ -17,9 +18,9 @@ DEVICE = CHECK["DEVICE"]
 ADDR = 0x44008000
 
 
-def wrap(dtb, address=ADDR):
+def wrap(dtb, address=ADDR, code=b""):
     # Dummy code bytes, never executable on a board.
-    payload = bytes(36) + struct.pack("<III", 0x016F2818, 0, 48) + dtb
+    payload = bytes(36) + struct.pack("<III", 0x016F2818, 0, 48 + len(code)) + code + dtb
     header = bytearray(64)
     struct.pack_into(">7I4B", header, 0, 0x27051956, 0, 0, len(payload),
                      address, address, zlib.crc32(payload), 5, 2, 2, 0)
@@ -27,10 +28,12 @@ def wrap(dtb, address=ADDR):
     return bytes(header) + payload
 
 
-def fixture(path, name=DEVICE, duplicate=False, marker=True):
+def fixture(path, name=DEVICE, duplicate=False, marker=True, ppe=True):
     prefix = "sysupgrade-" + name
     tag = bytes.fromhex("33333333cccccccc88888888dddddddd") + b"\xff" * 16
-    kernel = (tag if marker else bytes(32)) + wrap(args.flash.read_bytes(), 0x40008000)
+    code = lzma.compress(b"hardware flow offload enabled\0hardware flow offload disabled"
+                         if ppe else b"no PPE")
+    kernel = (tag if marker else bytes(32)) + wrap(args.flash.read_bytes(), 0x40008000, code)
     files = [("CONTROL", ("BOARD=" + name + "\n").encode()),
              ("kernel", kernel), ("root", b"hsqs" + bytes(1020))]
     with tarfile.open(path, "w") as tar:
@@ -94,10 +97,17 @@ class RamChecks(unittest.TestCase):
         fixture(path)
         dtb, _ = CHECK["sysupgrade"](path)
         self.assertEqual(dtb, args.flash.read_bytes())
-        for change in ({"name": "wrong"}, {"duplicate": True}, {"marker": False}):
+        for change in ({"name": "wrong"}, {"duplicate": True}, {"marker": False}, {"ppe": False}):
             fixture(path, **change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 CHECK["sysupgrade"](path)
+
+    def test_flow_modules(self):
+        modules = {"nf_flow_table.ko", "nf_flow_table_inet.ko", "nft_flow_offload.ko"}
+        CHECK["check_flow_modules"](modules)
+        for missing in modules:
+            with self.assertRaisesRegex(ValueError, "missing flow modules"):
+                CHECK["check_flow_modules"](modules - {missing})
 
     def test_ram_report(self):
         # Redirect only the copy under test to dummy procfs and sysfs.
