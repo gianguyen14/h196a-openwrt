@@ -237,7 +237,15 @@ def main():
             "etc/board.d/01_leds",
             "etc/board.d/02_network",
             "etc/hotplug.d/ieee80211/05-fix-wifi-mac",
+            "etc/uci-defaults/99-h196a-tuning",
+            "etc/h196a-trial-armed",
+            "etc/init.d/h196a-trial",
+            "etc/rc.d/S99h196a-trial",
+            "etc/rc.wps/10-h196a-trial",
+            "lib/upgrade/keep.d/h196a-trial",
             "lib/upgrade/platform.sh",
+            "usr/sbin/h196a-trial-daemon",
+            "usr/sbin/h196a-trial-keep",
             "usr/sbin/zte-return-to-stock",
             "usr/sbin/nanddump",
             "usr/sbin/flash_erase",
@@ -259,7 +267,13 @@ def main():
         for sh_rel in [
             "etc/board.d/01_leds", "etc/board.d/02_network",
             "etc/hotplug.d/ieee80211/05-fix-wifi-mac",
-            "lib/upgrade/platform.sh", "usr/sbin/zte-return-to-stock",
+            "etc/uci-defaults/99-h196a-tuning",
+            "etc/init.d/h196a-trial",
+            "etc/rc.wps/10-h196a-trial",
+            "lib/upgrade/platform.sh",
+            "usr/sbin/h196a-trial-daemon",
+            "usr/sbin/h196a-trial-keep",
+            "usr/sbin/zte-return-to-stock",
         ]:
             subprocess.check_call(["sh", "-n", str(sq_dir / sh_rel)])
 
@@ -321,6 +335,10 @@ def main():
                 "platform.sh must not erase stale rootfs_data partition")
         require('mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write' in plat_txt,
                 "platform.sh missing mtd -s -j UPGRADE_BACKUP preservation")
+        require("h196a_verify_slot_readback" in plat_txt and "h196a_write_and_verify" in plat_txt,
+                "platform.sh missing read-back verification / retry helpers")
+        require('flash_erase -q "$fw_dev" "$body_size" 1' in plat_txt,
+                "platform.sh missing header-block erase on double read-back failure")
         rts_txt = (sq_dir / "usr/sbin/zte-return-to-stock").read_text()
         require("exp_c1" in rts_txt and 'flag" = "00000000"' in rts_txt,
                 "zte-return-to-stock missing cspboot-matching flag+crc1 verification")

@@ -1,0 +1,42 @@
+#!/lab/busybox sh
+# PID 1 only, in a disconnected ARM virt guest.
+[ "$$" = 1 ] && [ -x /lab/busybox ] || exit 91
+export PATH=/lab/bin
+/lab/busybox --install -s /lab/bin
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+trap 'echo LAB_HALT; poweroff -f; sleep 60' EXIT
+set -eu
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+grep -q 'linux,dummy-virt' /proc/device-tree/compatible
+[ ! -e /dev/mtd0 ] && [ ! -e /dev/vda ] || exit 92
+for m in virtio_mmio virtio_blk; do insmod /lab/$m.ko; done
+insmod /lab/nandsim.ko id_bytes=0xec,0xf1,0x00,0x95
+sleep 1
+cat /proc/mtd
+grep -q '^mtd0: 08000000 00020000 "NAND simulator partition 0"$' /proc/mtd
+[ "$(cat /sys/class/mtd/mtd0/writesize)" = 2048 ]
+for disk in vda vdb; do
+    [ "$(cat /sys/block/$disk/size)" = 262144 ]
+    case "$(cat /sys/block/$disk/serial):$(cat /sys/block/$disk/ro)" in
+        LAB_SOURCE:1) src=/dev/$disk ;;
+        LAB_VOLATILE:0) dst=/dev/$disk ;;
+        *) exit 93 ;;
+    esac
+done
+[ "$src" != "$dst" ]
+echo LAB_ISOLATED
+dd if="$src" of=/dev/mtd0 bs=131072 count=1024
+dd if=/dev/mtd0 of="$dst" bs=131072 count=1024
+sync
+echo LAB_READY
+read -r consent
+[ "$consent" = MATCH ]
+/lab/ld-linux-armhf.so.3 --library-path /lab /lab/flash_erase -q /dev/mtd0 7340032 200
+echo LAB_ERASED
+dd if=/lab/slot of=/dev/mtd0 bs=131072 seek=56 conv=notrunc
+echo LAB_PROGRAMMED
+dd if=/dev/mtd0 of="$dst" bs=131072 count=1024
+sync
+echo LAB_READBACK

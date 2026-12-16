@@ -55,6 +55,11 @@ cp -a "$project/target/base-files/." "$target/base-files/"
 chmod +x "$target/base-files/etc/board.d/01_leds" \
          "$target/base-files/etc/board.d/02_network" \
          "$target/base-files/etc/hotplug.d/ieee80211/05-fix-wifi-mac" \
+         "$target/base-files/etc/init.d/h196a-trial" \
+         "$target/base-files/etc/rc.wps/10-h196a-trial" \
+         "$target/base-files/etc/uci-defaults/99-h196a-tuning" \
+         "$target/base-files/usr/sbin/h196a-trial-daemon" \
+         "$target/base-files/usr/sbin/h196a-trial-keep" \
          "$target/base-files/usr/sbin/zte-return-to-stock"
 cp "$project/scripts/mkfactory-h196a.py" "$target/scripts/mkfactory-h196a.py"
 
@@ -83,6 +88,7 @@ for setting in \
     TARGET_ROOTFS_INITRAMFS \
     TARGET_ROOTFS_SQUASHFS \
     PACKAGE_luci \
+    PACKAGE_kmod-nft-offload \
     PACKAGE_kmod-mt7603 \
     PACKAGE_kmod-mt7615e \
     PACKAGE_kmod-mt7663-firmware-ap \

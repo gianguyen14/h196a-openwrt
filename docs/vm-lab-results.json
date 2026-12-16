@@ -1,0 +1,625 @@
+{
+  "date": "2026-12-16",
+  "run": 49766433413,
+  "artifact": 16987301898,
+  "build": "0ae01e1162ebee58d094482327d68956e8cb57550206b97a59c5a38f251ffde6",
+  "sysupgrade_sha256_ci_only": "8ea101fd0d8b831af317362f3aa4f60629f1280d099487ed07b1ce3f59971095",
+  "emulator_commit": "77bfb11b06b77d7dcfb6fdf717e5d45e0cb2a7ab2017528dddf1a3b868444822",
+  "linux": "6.18.66",
+  "zimage_with_dtb_sha256": "cec819451a9cad374ef2a2c762cd26a736e623f56e315a11661007db3027b996",
+  "dtb_sha256": "ad2b96932214e13c723446c0139a45c1c50d7500eee7ff173f2065bfbce3cea3",
+  "transport_sha256": {
+    "README.txt": "6285fbf16a94c2c650868858a402598e73ddf8eb574d9662bbe29482dad60798",
+    "parts.txt": "154f5ee47fc6a91c495290a3f5bcf35b635d7575975df01f18b5027f63d70ccc",
+    "kernel.qcow2": "7fda140564b9384f0a1a0305ddfacc33acd2464c149217f73e58c690ae94952d",
+    "root.qcow2": "75ba05526471754fb0287d52709618ba3b812d0f7e92a23d716366d6308f52a1"
+  },
+  "oem_upload": "not attempted",
+  "bootloader": "not run",
+  "hardware": "not tested",
+  "oem_process_samples": [
+    {
+      "version": "V9.0.0C10_VN1",
+      "host_seconds": 45,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C10_VN1",
+      "host_seconds": 85,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C18_VN1",
+      "host_seconds": 45,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C18_VN1",
+      "host_seconds": 85,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C3_VN1",
+      "host_seconds": 45,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C3_VN1",
+      "host_seconds": 85,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C5_VN1",
+      "host_seconds": 45,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C5_VN1",
+      "host_seconds": 85,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C6_VN1",
+      "host_seconds": 45,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C6_VN1",
+      "host_seconds": 85,
+      "hybrid": false,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C8_VN1",
+      "host_seconds": 45,
+      "hybrid": true,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": true,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    },
+    {
+      "version": "V9.0.0C8_VN1",
+      "host_seconds": 85,
+      "hybrid": true,
+      "processes": {
+        "init": true,
+        "rc": false,
+        "insmod": false,
+        "getty": true,
+        "cspd": true,
+        "httpd": true
+      }
+    }
+  ],
+  "openwrt": [
+    {
+      "boot": 1,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": true,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C3_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 2,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": false,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C3_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 1,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": true,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C5_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 2,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": false,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C5_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 1,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": true,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C6_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 2,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": false,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C6_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 1,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": true,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C10_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 2,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": false,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C10_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 1,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": true,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C18_VN1",
+      "squashfs": true,
+      "ubus": true
+    },
+    {
+      "boot": 2,
+      "cpus_2": true,
+      "errors": {
+        "io_error": 0,
+        "kernel_warning": 0,
+        "oom": 0,
+        "oops": 0,
+        "panic": 0,
+        "probe_error": 0,
+        "segfault": 0,
+        "squashfs_error": 0
+      },
+      "http": 403,
+      "initial_tmpfs": false,
+      "kernel_sha256": "3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+      "luci_login": true,
+      "marker_ok": true,
+      "nand": true,
+      "outside_overlay_unchanged": true,
+      "overlay_jffs2": true,
+      "ports": [
+        "wan",
+        "lan1",
+        "lan2",
+        "lan3"
+      ],
+      "procd": true,
+      "readback_128_mib": true,
+      "response_bytes": 3045,
+      "root_sha256": "645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319",
+      "slot_a": true,
+      "source": "V9.0.0C18_VN1",
+      "squashfs": true,
+      "ubus": true
+    }
+  ],
+  "nonfatal_message_counts": {
+    "check access for rdinit=/init failed: -2, ignoring": 10,
+    "please consider using UBI block devices instead": 10,
+    "upper fs does not support tmpfile": 10,
+    "hrtimer: interrupt took": 4
+  },
+  "negative_control": {
+    "control": "squashfs_magic_bit0",
+    "nand": true,
+    "panic": 1,
+    "procd": false,
+    "readback_128_mib": true,
+    "root_mount_panic": true,
+    "slot_a": false,
+    "source": "V9.0.0C18_VN1",
+    "squashfs": false,
+    "vfs_error_19": true
+  },
+  "c18_serial_excerpt": {
+    "0": [
+      "[    0.130720] smp: Brought up 1 node, 2 CPUs",
+      "[    0.569396] spi-nand spi0.0: Winbond SPI NAND was found.",
+      "[    0.648697] zte-dualslot: active OpenWrt slot @ 0x700000 (rootfs 0xb00000+0x4a0000, hdr 0xfa0000, data 0xfc0000)",
+      "[    3.613687] VFS: Mounted root (squashfs filesystem) readonly on device 31:7.",
+      "[    3.717993] Run /sbin/init as init process",
+      "[   17.834831] mount_root: no usable overlay filesystem found, using tmpfs overlay",
+      "[   19.865627] procd: - init -",
+      "/dev/mtdblock9 on /overlay type jffs2 (rw,noatime)",
+      "CHECK_OK",
+      "HTTP/1.0 403 Forbidden",
+      "FORM_PRESENT"
+    ],
+    "1": [
+      "[    0.148129] smp: Brought up 1 node, 2 CPUs",
+      "[    0.584091] spi-nand spi0.0: Winbond SPI NAND was found.",
+      "[    0.681630] zte-dualslot: active OpenWrt slot @ 0x700000 (rootfs 0xb00000+0x4a0000, hdr 0xfa0000, data 0xfc0000)",
+      "[    4.254165] VFS: Mounted root (squashfs filesystem) readonly on device 31:7.",
+      "[    4.357852] Run /sbin/init as init process",
+      "[   18.377489] mount_root: switching to jffs2 overlay",
+      "[   19.812371] procd: - init -",
+      "/dev/mtdblock9 on /overlay type jffs2 (rw,noatime)",
+      "CHECK_OK",
+      "HTTP/1.0 403 Forbidden",
+      "FORM_PRESENT"
+    ],
+    "separate_fault_trial": [
+      "[    0.200777] smp: Brought up 1 node, 2 CPUs",
+      "[    0.626026] spi-nand spi0.0: Winbond SPI NAND was found.",
+      "[    3.779150] VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+      "[    3.780066] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+    ]
+  },
+  "c8_on_c18_separate_loopback_diagnostics": {
+    "method": "GET /",
+    "admin_login": false,
+    "upload": false,
+    "temporary_observer": true,
+    "client_certificate_verification": false,
+    "default_handshake_timeout_guest_seconds": 35,
+    "http_status": [
+      302,
+      302,
+      302
+    ],
+    "tls12": [
+      {
+        "status": 200,
+        "bytes_sampled_including_headers": 66099,
+        "login_token": true,
+        "password_token": true
+      },
+      {
+        "status": 200,
+        "bytes_sampled_including_headers": 66099,
+        "login_token": true,
+        "password_token": true
+      },
+      {
+        "status": 200,
+        "bytes_sampled_including_headers": 66099,
+        "login_token": true,
+        "password_token": true
+      }
+    ]
+  }
+}
