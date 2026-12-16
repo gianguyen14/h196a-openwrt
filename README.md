@@ -43,6 +43,7 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 
 ## Bằng chứng
 
+- [Thử web ZTE trên 5 dump trong QEMU, dừng trước upload](docs/VM-web-2026-12-16.md)
 - [Mục tiêu và tiêu chí phát hành](goal.md)
 - [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)
 - [Kiểm thử độc lập với dữ liệu mô phỏng](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/board-tests.yml)

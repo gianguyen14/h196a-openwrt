@@ -21,7 +21,7 @@ Hai ZIP chứa năm ảnh NAND, mỗi ảnh 134.217.728 byte (128 MiB). Đã đ�
 - **DTB.** DTB của hai slot trên từng máy trùng nhau. C10 và C18 trùng từng byte với DTB 6.534 byte lấy từ gói C8 ở `0x2f5c04`. C3, C5, C6 cùng một DTB 6.538 byte. So sánh DTS bằng DTC 1.7.2 chỉ thấy UART thứ hai tại `0x94405000` chuyển từ tắt sang bật trên nhóm C8/C10/C18. UART chính tại `0x94404000` đều bật. Giữ UART thứ hai tắt trong bản thử.
 - **Nhận diện slot.** Hàm C `zte_probe_slot` tại commit `867899c` được biên dịch với thiết bị nhớ giả chỉ đọc. Hàm nhận 6/10 header, loại 4 header A sai CRC thứ hai và không nhận nhầm bất kỳ slot stock nào là OpenWrt. Kết quả trùng bộ đọc Python độc lập. Thử nghiệm không chạy nhân Linux trên bo, không mô phỏng ECC, không có bản đồ bad block và không thử ghi flash.
 
-**Phạm vi phiên bản.** Commit `4c000e4` đến sau phép đo đã thay đổi điều kiện nhận diện header. Số 6/10 chỉ áp dụng cho bộ dò tại `867899c`. Các giá trị CRC trong bảng là số đo của bộ đọc Python. Chưa chạy lại 10 slot trên phiên bản C mới. Full RAM vẫn dùng phân vùng cố định chỉ đọc. Không dùng kết quả này để kết luận slot nào khởi động hoặc phục hồi được.
+**Phạm vi phiên bản.** Commit `4c000e4` đến sau phép đo đã thay đổi điều kiện nhận diện header. Số 6/10 chỉ áp dụng cho bộ dò tại `867899c`. Các giá trị CRC trong bảng là số đo của bộ đọc Python. Ngày 16/12 đã [chạy lại 10 slot với bộ dò mới](VM-web-2026-12-16.md). Bộ dò nhận cả 10 header, không nhận nhầm slot stock nào là OpenWrt. Full RAM vẫn dùng phân vùng cố định chỉ đọc. Không dùng kết quả này để kết luận slot nào khởi động hoặc phục hồi được.
 
 ## Kiểm tra lại
 
