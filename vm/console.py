@@ -8,7 +8,7 @@ MACHINE = ['-M', 'h196a-lab', '-global', 'cortex-a9-arm-cpu.midr=0x413fc090',
            '-nic', 'none', '-no-reboot']
 
 
-def exercise(qemu, image, fd, log, marker, second):
+def exercise(qemu, image, fd, log, marker, second, probe=None):
     command = [qemu, *MACHINE, '-monitor', 'none', '-serial', 'stdio', '-kernel', image]
     env = dict(os.environ, H196A_LAB_STATE_FD=str(fd))
     env.pop('H196A_LAB_OEM', None)
@@ -47,6 +47,9 @@ def exercise(qemu, image, fd, log, marker, second):
             send("ip -o link show | cut -d: -f2", "PORTS")
             send("i=0; until grep -q ' /overlay jffs2 ' /proc/mounts; do sleep 1; i=$((i+1)); [ $i -lt 60 ] || break; done", "OVERLAY")
             send("mount | grep -E 'squashfs|overlay|jffs2'", "MOUNTS")
+            if probe is not None:
+                probe(send)
+                return
             if not marker.isalnum() or len(marker) != 24:
                 raise ValueError("invalid marker")
             if not second:

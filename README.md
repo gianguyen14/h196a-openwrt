@@ -47,6 +47,8 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 
 ## Bằng chứng
 
+- [HW NAT, driver PPE và phép thử fw4 trên máy ảo](docs/HW-NAT.md)
+
 - [Thử nghiệm trước với máy virt, dừng trước upload](docs/VM-web-2026-12-16.md)
 - [Mục tiêu và tiêu chí phát hành](goal.md)
 - [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)

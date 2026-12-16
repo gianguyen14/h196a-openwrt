@@ -1,0 +1,71 @@
+{
+  "modules": [
+    "nf_flow_table",
+    "nf_flow_table_inet",
+    "nft_flow_offload"
+  ],
+  "stages": {
+    "SW": {
+      "ports": [
+        "lan1",
+        "lan2",
+        "lan3",
+        "wan"
+      ],
+      "flags_offload": false,
+      "dmesg": []
+    },
+    "HW": {
+      "ports": [
+        "lan1",
+        "lan2",
+        "lan3",
+        "wan"
+      ],
+      "flags_offload": true,
+      "dmesg": [
+        "enabled",
+        "disabled",
+        "enabled"
+      ]
+    },
+    "RELOAD": {
+      "ports": [
+        "lan1",
+        "lan2",
+        "lan3",
+        "wan"
+      ],
+      "flags_offload": true,
+      "dmesg": [
+        "enabled",
+        "disabled",
+        "enabled"
+      ]
+    },
+    "BACK": {
+      "ports": [
+        "lan1",
+        "lan2",
+        "lan3",
+        "wan"
+      ],
+      "flags_offload": false,
+      "dmesg": [
+        "enabled",
+        "disabled",
+        "enabled",
+        "disabled"
+      ]
+    }
+  },
+  "packet_forwarding_tested": false,
+  "restored": true,
+  "base": "V9.0.0C18_VN1",
+  "build": "0ae01e1",
+  "run": 49766433413,
+  "parts": [
+    "kernel 3490135 3048d10c2aa2384e2283032a3d605a1e861f3c3bca64fc3b752355f3951efa4a",
+    "root 4742144 645e545b922d9f528912be77138bbd0f27caaa7a5de673d2d9c3a405e087c319"
+  ]
+}
