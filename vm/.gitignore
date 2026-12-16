@@ -1,0 +1,10 @@
+__pycache__/
+*.bin
+*.BIN
+*.nand
+*.log
+*.qcow2
+*.zip
+*.buf
+*.ram
+*.cpio
