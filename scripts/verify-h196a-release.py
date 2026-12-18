@@ -345,6 +345,10 @@ def main():
         pre_txt = (sq_dir / "lib/preinit/79_h196a_rootfs_data").read_text()
         require("ubiattach" in pre_txt and "ubiformat" in pre_txt and "ubimkvol" in pre_txt,
                 "79_h196a_rootfs_data missing UBI/UBIFS initialization")
+        require("h196a_sync_ubi_devnodes" in pre_txt and "mknod -m 0600" in pre_txt,
+                "79_h196a_rootfs_data missing explicit preinit mknod for /dev/ubi0 & /dev/ubi0_0 (CONFIG_DEVTMPFS is unset)")
+        require('flash_erase -q "/dev/mtd${idx}" 0 0' in pre_txt,
+                "79_h196a_rootfs_data missing flash_erase before ubiformat (guards against stale -EBADMSG blocks)")
         require("h196a_verify_slot_readback" in plat_txt and "h196a_write_and_verify" in plat_txt,
                 "platform.sh missing read-back verification / retry helpers")
         require('flash_erase -q "$fw_dev" "$body_size" 1' in plat_txt,

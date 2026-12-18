@@ -6,6 +6,39 @@
 # Use UBI + UBIFS on mtd "rootfs_data" instead: UBI never writes OOB, writes
 # each NAND page at most once, handles bad blocks and power cuts cleanly, and
 # fstools (ubi priority 20 > mtd priority 10) mounts /dev/ubi0_0 automatically.
+#
+# Note: OpenWrt runs preinit with a static tmpfs /dev (CONFIG_DEVTMPFS is not
+# set and procd hotplug is not running yet), so /dev/ubi0 and /dev/ubi0_0 must
+# be created explicitly via mknod from /sys/class/ubi/*/dev right after
+# ubiattach/ubimkvol so ubimkvol and 80_mount_root can open them.
+
+h196a_klog() {
+	echo "h196a: $*"
+	[ -w /dev/kmsg ] && echo "<6>h196a: $*" > /dev/kmsg 2>/dev/null || true
+}
+
+h196a_mknod_sysfs() {
+	local sysdir="$1" devpath="$2" dev maj min
+	[ -c "$devpath" ] && return 0
+	[ -r "$sysdir/dev" ] || return 1
+	dev=$(cat "$sysdir/dev" 2>/dev/null) || return 1
+	maj="${dev%%:*}"
+	min="${dev##*:}"
+	case "$maj" in ''|*[!0-9]*) return 1 ;; esac
+	case "$min" in ''|*[!0-9]*) return 1 ;; esac
+	rm -f "$devpath" 2>/dev/null || true
+	mknod -m 0600 "$devpath" c "$maj" "$min" 2>/dev/null || [ -c "$devpath" ]
+}
+
+h196a_sync_ubi_devnodes() {
+	local d name
+	h196a_mknod_sysfs /sys/class/misc/ubi_ctrl /dev/ubi_ctrl || true
+	for d in /sys/class/ubi/ubi0 /sys/class/ubi/ubi0_*; do
+		[ -r "$d/dev" ] || continue
+		name="${d##*/}"
+		h196a_mknod_sysfs "$d" "/dev/${name}" || true
+	done
+}
 
 h196a_extract_sysupgrade_backup() {
 	local mtd_dev="$1" hdr=/tmp/.h196a-bkp.hdr bkp=/tmp/.h196a-bkp.tgz
@@ -29,14 +62,14 @@ h196a_extract_sysupgrade_backup() {
 
 	got_crc=$(gzip -1 -c < "$bkp" | tail -c 8 | head -c 4 | hexdump -v -e '1/1 "%02x"')
 	if [ "$got_crc" != "$exp_crc" ]; then
-		echo "h196a: sysupgrade backup CRC mismatch ($got_crc != $exp_crc); ignoring"
+		h196a_klog "sysupgrade backup CRC mismatch ($got_crc != $exp_crc); ignoring"
 		rm -f "$bkp"
 		return 1
 	fi
 
 	# 80_mount_root natively restores /tmp/sysupgrade.tar after mounting /overlay
 	if zcat "$bkp" > /tmp/sysupgrade.tar 2>/dev/null && [ -s /tmp/sysupgrade.tar ]; then
-		echo "h196a: staged sysupgrade backup (${len}B, CRC OK) for UBIFS restore"
+		h196a_klog "staged sysupgrade backup (${len}B, CRC OK) for UBIFS restore"
 	else
 		rm -f /tmp/sysupgrade.tar
 	fi
@@ -46,10 +79,17 @@ h196a_extract_sysupgrade_backup() {
 
 h196a_format_ubi_overlay() {
 	local idx="$1"
+	h196a_mknod_sysfs /sys/class/misc/ubi_ctrl /dev/ubi_ctrl || true
 	ubidetach -m "$idx" >/dev/null 2>&1 || true
+	# Erase first so ubiformat's libscan never aborts on stale JFFS2 -EBADMSG blocks.
+	flash_erase -q "/dev/mtd${idx}" 0 0 >/dev/null 2>&1 || return 1
 	ubiformat -q -y "/dev/mtd${idx}" >/dev/null 2>&1 || return 1
 	ubiattach -m "$idx" -d 0 >/dev/null 2>&1 || return 1
+	h196a_sync_ubi_devnodes
+	[ -c /dev/ubi0 ] || return 1
 	ubimkvol /dev/ubi0 -N rootfs_data -m >/dev/null 2>&1 || return 1
+	h196a_sync_ubi_devnodes
+	[ -c /dev/ubi0_0 ] || return 1
 	return 0
 }
 
@@ -60,31 +100,43 @@ h196a_attach_ubi_overlay() {
 	idx=$(find_mtd_index rootfs_data)
 	case "$idx" in ''|*[!0-9]*) return 0 ;; esac
 	[ -c "/dev/mtd${idx}" ] || return 0
-	[ -e /sys/class/ubi/ubi0/ubi0_0 ] && return 0
+	h196a_sync_ubi_devnodes
+	[ -e /sys/class/ubi/ubi0/ubi0_0 ] && [ -c /dev/ubi0_0 ] && return 0
 
 	# Check if sysupgrade staged a backup blob at offset 0 of rootfs_data
 	magic=$(nanddump -q -l 2048 -s 0 --bb=skipbad "/dev/mtd${idx}" 2>/dev/null | \
 		dd bs=1 count=4 2>/dev/null | hexdump -v -e '1/1 "%02x"')
 	if [ "$magic" = "deadc0de" ]; then
 		h196a_extract_sysupgrade_backup "/dev/mtd${idx}" || true
-		echo "h196a: formatting UBI/UBIFS rootfs_data (mtd${idx}) after sysupgrade..."
-		h196a_format_ubi_overlay "$idx" || \
-			echo "h196a: WARNING: UBI format failed on mtd${idx}"
+		h196a_klog "formatting UBI/UBIFS rootfs_data (mtd${idx}) after sysupgrade..."
+		if h196a_format_ubi_overlay "$idx"; then
+			h196a_klog "UBI/UBIFS rootfs_data ready on /dev/ubi0_0"
+		else
+			h196a_klog "WARNING: UBI format failed on mtd${idx}"
+		fi
 		return 0
 	fi
 
 	# Normal boot / power-cut recovery: attach existing UBI container cleanly
 	if ubiattach -m "$idx" -d 0 >/dev/null 2>&1; then
-		if [ ! -e /sys/class/ubi/ubi0/ubi0_0 ]; then
+		h196a_sync_ubi_devnodes
+		if [ ! -e /sys/class/ubi/ubi0/ubi0_0 ] && [ -c /dev/ubi0 ]; then
 			ubimkvol /dev/ubi0 -N rootfs_data -m >/dev/null 2>&1 || true
+			h196a_sync_ubi_devnodes
 		fi
-		return 0
+		if [ -e /sys/class/ubi/ubi0/ubi0_0 ] && [ -c /dev/ubi0_0 ]; then
+			h196a_klog "attached UBI rootfs_data (mtd${idx} -> /dev/ubi0_0)"
+			return 0
+		fi
 	fi
 
 	# First boot after factory.bin (stale stock/JFFS2 data on mtd9): format UBI
-	echo "h196a: initializing UBI/UBIFS rootfs_data on mtd${idx}..."
-	h196a_format_ubi_overlay "$idx" || \
-		echo "h196a: WARNING: UBI init failed on mtd${idx}"
+	h196a_klog "initializing UBI/UBIFS rootfs_data on mtd${idx}..."
+	if h196a_format_ubi_overlay "$idx"; then
+		h196a_klog "UBI/UBIFS rootfs_data initialized on /dev/ubi0_0"
+	else
+		h196a_klog "WARNING: UBI init failed on mtd${idx}"
+	fi
 }
 
 h196a_failsafe_attach_ubi() {
@@ -92,7 +144,9 @@ h196a_failsafe_attach_ubi() {
 	[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || return 0
 	idx=$(find_mtd_index rootfs_data)
 	case "$idx" in ''|*[!0-9]*) return 0 ;; esac
+	h196a_sync_ubi_devnodes
 	[ -e /sys/class/ubi/ubi0 ] || ubiattach -m "$idx" -d 0 >/dev/null 2>&1 || true
+	h196a_sync_ubi_devnodes
 }
 
 [ "$INITRAMFS" = "1" ] || {

@@ -20,8 +20,12 @@ clear_trial_led() {
 if [ -z "$ROOT" ] && [ -r "$MOUNTS" ]; then
 	wait_sec=0
 	while ! grep -qE ' /overlay (ubifs|jffs2) ' "$MOUNTS" 2>/dev/null; do
-		if [ "$wait_sec" -ge 30 ]; then
-			echo "ERROR: /overlay (ubifs/jffs2) is not mounted yet; wait for firstboot format and retry." >&2
+		if [ "$wait_sec" -eq 0 ]; then
+			echo "Waiting up to 10s for persistent /overlay (ubifs/jffs2)..." >&2
+		fi
+		if [ "$wait_sec" -ge 10 ]; then
+			echo "ERROR: persistent /overlay (ubifs/jffs2) is not mounted:" >&2
+			grep -E ' /overlay | / ' "$MOUNTS" >&2 || true
 			exit 1
 		fi
 		sleep 1
