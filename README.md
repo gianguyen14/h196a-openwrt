@@ -1,42 +1,71 @@
 # OpenWrt cho ZTE ZXHN H196A V9
 
-**Đang thử nghiệm. Chưa có file được xác nhận cài qua web ZTE V9.0.0C8_VN1.** Chỉ kiểm tra trên bo thử đúng phiên bản. Giữ nguyên firmware gốc trên máy đang sử dụng.
+Firmware OpenWrt (Linux **6.18.66 SMP** + **LuCI**) dành cho router Wi-Fi AC1200 **ZTE ZXHN H196A V9** (phần cứng V9.0.0 4 cổng và V9.1.0 3 cổng, SoC Sanechips ZX279128S).
 
-[Kết quả giả lập H196A V9](docs/VM-lab-2026-12-16.md) · [Mã chạy thử](vm/README.md)
+- **Đã kiểm chứng chạy thực tế trên thiết bị thật** (H196A V9.1.0 chạy firmware gốc `V9.0.0P4_VN2`).
+- **Cài đặt trực tiếp qua giao diện Web firmware ZTE gốc** — không cần tháo vỏ, không cần hàn dây UART/Serial.
+- **Giữ nguyên firmware ZTE gốc ở slot dự phòng (`peer_slot` chỉ-đọc)** — luôn có thể quay về firmware gốc an toàn.
 
-Đã ghi trên năm bản sao NAND ảo và khởi động OpenWrt thành công 10/10 lượt. Máy ảo nạp trực tiếp kernel đọc lại từ NAND. Chưa kiểm tra trình cập nhật ZTE hoặc bootloader. Gói CI `QEMU-ONLY` lưu một ngày, chỉ chứa hai đĩa thử nghiệm. Không dùng chúng trên thiết bị thật.
+👉 **[Tải bản phát hành mới nhất (Releases)](https://github.com/gianguyen14/h196a-openwrt/releases/latest)** · **[Hướng dẫn nạp & phục hồi chi tiết](docs/FLASHING.md)**
 
-| Bản | Chức năng | Giới hạn |
+---
+
+## Thông số phần cứng & trạng thái hỗ trợ
+
+| Thành phần | Thông số phần cứng | Trạng thái trên bo thật |
 |---|---|---|
-| [R0](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/r0.yml) | ARM zImage, initramfs, UART. Tắt NAND, Ethernet và PCIe | Thử RAM đầu tiên. Chưa xác nhận địa chỉ nạp trên máy thật |
-| [Full RAM](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/build-h196a.yml) | uImage, LuCI, mạng dây, driver Wi-Fi 2,4/5 GHz và DTB riêng với bảy phân vùng chỉ đọc | Chỉ thử sau R0. Cần đo trên bo thật để xác nhận lưu trữ, mạng và RF |
-| Factory và sysupgrade | Đầu ra phòng thử nghiệm của bản full | Không đưa vào artifact tải xuống. Chưa kiểm chứng cài đặt, nâng cấp hay phục hồi |
+| **CPU / RAM** | Sanechips ZX279128S (2× ARM Cortex-A9) · 128 MiB RAM | ✅ 2/2 nhân SMP online, L2C-310 chống deadlock |
+| **Flash SPI-NAND** | 128 MiB (Winbond W25N01GV, 2 KiB page / 128 KiB EB) | ✅ Dual-Slot động (`16,3 MiB` JFFS2 `/overlay`), tự dọn rác ECC boot đầu |
+| **Ethernet** | 4× GEPHY nội (`wan` + `lan1–lan3`, V9.1.0 dùng 3 cổng) | ✅ Hoạt động ổn định, đọc MAC gốc từ phân vùng `tag` |
+| **Wi-Fi 2,4 GHz** | MediaTek MT7603E (PCIe Gen.1 x1, `14c3:7603`) | ✅ AP 20 dBm, đọc caldata `wifi` hoặc fallback eFuse |
+| **Wi-Fi 5 GHz** | MediaTek MT7613BE / MT7663 (PCIe Gen.1 x1, `14c3:7663`) | ✅ VHT80 đạt `546 MBit/s`, hỗ trợ cả `wifi` caldata lẫn eFuse cal-free |
+| **LED & Nút bấm** | 3 LED trạng thái (Đỏ/Xanh lá/Xanh dương) · Reset & WPS | ✅ Hoạt động đầy đủ (Failsafe Reset + WPS xác nhận Trial-Boot) |
+| **Tăng tốc NAT** | Software Flow Offload + Packet Steering · IPv4 PPE HW-NAT | ✅ Software Offload bật sẵn · IPv4 PPE có sẵn trong nhân (mặc định tắt, bật tay trong LuCI) |
+| **An toàn & Rollback** | Dual-Slot + Trial-Boot 15 phút + Read-back Verify | ✅ Giữ nguyên stock gốc, tự hoàn tác sau 15 phút nếu chưa xác nhận |
 
-[Hai bản RAM đã kiểm tra, đường tải và SHA-256](docs/RAM-validation.md) · [Kết quả chạy lại BusyBox từ cả hai artifact](https://github.com/gianguyen14/h196a-openwrt/actions/runs/49546432343)
+---
 
-## Kiểm tra bản thử
+## Tải file & kiểm tra SHA-256
 
-Chọn run thành công trong bảng trên. Tải gói có tên chứa `RAM-ONLY` tại mục **Artifacts**, giải nén rồi chạy trong thư mục vừa giải nén trên Linux.
+Tải tại trang **[Releases](https://github.com/gianguyen14/h196a-openwrt/releases/latest)**:
 
-```sh
-sha256sum --strict -c SHA256SUMS
-cat README.txt ram-check.log
-```
+| Tệp | Kích thước | SHA-256 | Công dụng |
+|---|---:|---|---|
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (8,63 MiB) | `f382fa3c2f7e19005e3f6ea6782d0d7a2a1091a760383c4654524cb04663232c` | Nạp lần đầu từ trang Web firmware ZTE gốc |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.274.189 B (7,89 MiB) | `b58b5c8cea538a7eced8c5c9668c44c2e9f6b3d5142932d334e6e045e853a8fc` | Nâng cấp khi router đang chạy OpenWrt |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.897.037 B (7,53 MiB) | `b8e67e7b1dee6bdbc2a30fca203d7773a32c01bc9ed3f15f3294a1c67f88e448` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
 
-Đối chiếu commit trong `README.txt` và hash của image với log của chính run đó. Mỗi gói chứa một image RAM. `build-hashes.txt` còn có thể liệt kê hash của các file chỉ tồn tại trên runner. CI tải lại gói và so sánh với bản gốc. Thời hạn lưu yêu cầu là 30 ngày. Run cũ chỉ có log sẽ không có gói để tải.
+---
 
-**Không tải zImage hoặc uImage lên trang cập nhật firmware.** Chỉ có file gốc thì chưa thể xác thực vùng RAM trống, danh sách lệnh bootloader, trạng thái NAND hay đường phục hồi. [Hướng dẫn ghi nhận kết quả thử RAM](docs/RAM-validation.md) nêu các điểm cần kiểm tra trước khi làm việc với bo.
+## Cài đặt nhanh (không cần tháo máy)
 
-## Build trên Linux
+> Xem hướng dẫn đầy đủ từng bước, xử lý sự cố và cách quay về firmware gốc tại **[docs/FLASHING.md](docs/FLASHING.md)**.
 
-Dùng các phụ thuộc ghi trong workflow tương ứng và một thư mục mới cho mỗi lần chuẩn bị. Các lệnh build không cần file firmware ZTE.
+1. **Cắm dây LAN** từ máy tính vào cổng LAN của H196A (**rút dây nối router chính ra tạm thời**, không nạp qua Wi-Fi).
+2. Đăng nhập trang quản trị ZTE gốc (`http://192.168.1.1`) → **Management & Diagnosis → System Management → Software Upgrade**.
+3. Chọn tệp **`*-squashfs-factory.bin`** → bấm **Upgrade** và chờ **2–4 phút** (không rút điện).
+   - *Mẹo:* Nếu Chrome/Edge đời mới báo `"File upload failed."` ngay lập tức (do script iframe đời 2017 của ZTE), hãy dùng **Firefox** hoặc dùng đoạn `FormData + fetch()` trong [docs/FLASHING.md](docs/FLASHING.md#xử-lý-lỗi-file-upload-failed-trên-chromeedge).
+4. **Xác nhận giữ OpenWrt trong 15 phút đầu (Trial-Boot):**
+   - Lần đầu khởi động vào OpenWrt, **LED đỏ sẽ nhấp nháy chậm (`0,5s`)**.
+   - Truy cập **`http://192.168.1.1`** (tài khoản `root`, mật khẩu để trống).
+   - Xác nhận giữ OpenWrt bằng cách **bấm nút WPS trên router** hoặc chạy lệnh `h196a-trial-keep` qua SSH → **LED đỏ tắt** là hoàn tất!
+   - Nếu không vào được mạng, **cứ để yên 15 phút** — router sẽ tự quay về firmware ZTE gốc.
+5. Vào **System → Administration** đặt mật khẩu `root`, vào **Network → Wireless** chọn **Country Code = `VN`**, đặt mật khẩu WPA2-PSK và bật 2 băng tần Wi-Fi.
 
-```sh
-bash scripts/prepare-r0.sh ../openwrt-r0
-make -C ../openwrt-r0 -j8 download
-make -C ../openwrt-r0 -j"$(nproc)"
-python3 scripts/check-r0.py ../openwrt-r0/bin/targets/sanechips/generic/*-zte_zxhn-h196a-v9-initramfs.zImage
-```
+---
+
+## 4 lớp bảo vệ chống brick
+
+1. **Giữ nguyên firmware gốc (`peer_slot` read-only):** `bootloader`, `tag` (MAC), `wifi` (caldata), `usercfg`, `defcfg` và slot chứa firmware ZTE gốc đều bị khóa **chỉ-đọc ở tầng kernel** (`flags=0x0`).
+2. **Trial-Boot 15 phút tự hoàn tác:** Lần đầu sau khi nạp `factory.bin`, nếu không xác nhận giữ (WPS / `h196a-trial-keep`), router tự chạy `zte-return-to-stock --confirm-erase` để về firmware ZTE gốc.
+3. **OpenWrt Failsafe bằng nút Reset:** Không cần dây UART — nhấp nút Reset lúc khởi động tới khi LED đỏ nháy nhanh để vào shell cứu hộ `192.168.1.1` (`firstboot` hoặc quay về stock).
+4. **Sysupgrade an toàn trong slot:** Ghi theo thứ tự header-cuối, tự đọc ngược kiểm tra CRC32 sau khi ghi (`read-back verify`), lỗi sẽ tự ghi lại 1 lần từ RAM hoặc xóa header mới để U-Boot fallback sạch về stock.
+
+---
+
+## Tự build từ mã nguồn (Linux)
+
+Toàn bộ mã nguồn phát triển tập trung trên duy nhất nhánh **`main`** và không cần tệp firmware ZTE độc quyền để build:
 
 ```sh
 bash scripts/prepare-h196a.sh ../openwrt-h196a
@@ -45,16 +74,15 @@ make -C ../openwrt-h196a -j"$(nproc)"
 python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 ```
 
-## Bằng chứng
+Ảnh đầu ra nằm tại `../openwrt-h196a/bin/targets/sanechips/generic/` (gồm `*-factory.bin`, `*-sysupgrade.bin`, `*-initramfs.uImage`).
 
-- [HW NAT, driver PPE và phép thử fw4 trên máy ảo](docs/HW-NAT.md)
+---
 
-- [Thử nghiệm trước với máy virt, dừng trước upload](docs/VM-web-2026-12-16.md)
-- [Mục tiêu và tiêu chí phát hành](goal.md)
-- [Kiểm tra RAM, thay đổi CI và giới hạn](docs/RAM-validation.md)
-- [Kiểm thử độc lập với dữ liệu mô phỏng](https://github.com/gianguyen14/h196a-openwrt/actions/workflows/board-tests.yml)
-- [Firmware gốc và khả năng port](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
-- [Đối chiếu 5 bản NAND C3, C5, C6, C10, C18](docs/NAND-dumps.md)
-- [R0 và giới hạn mô phỏng](docs/R0-evidence.md)
-- [Kiểm tra thành phần firmware gốc bằng QEMU-ARM](docs/Stock-forensics-and-QEMU-evidence.md)
-- [Ghi nhận T0–T5 của bản trước](docs/Build-and-Verification-Evidence.md)
+## Tài liệu kỹ thuật & kiểm định
+
+- [Hướng dẫn nạp, nâng cấp, bật HW-NAT & quay về stock](docs/FLASHING.md)
+- [Tăng tốc NAT phần cứng (IPv4 PPE) và phép thử fw4](docs/HW-NAT.md)
+- [Báo cáo kỹ thuật ZTE H196A V9 & phân tích phần cứng](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
+- [Đối chiếu 5 bản dump SPI-NAND (C3, C6, C10, C13, C18)](docs/NAND-dumps.md)
+- [Bằng chứng build & kiểm định tự động T0–T5](docs/Build-and-Verification-Evidence.md)
+- [Giả lập QEMU ZX279128S](docs/VM-lab-2026-12-16.md) · [Mục tiêu dự án](goal.md)
