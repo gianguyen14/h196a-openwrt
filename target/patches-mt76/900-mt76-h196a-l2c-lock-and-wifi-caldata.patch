@@ -131,7 +131,7 @@ Subject: [PATCH] wifi: mt76: serialize mt7603 tx_hang reads and load ZTE H196A
  }
  
 --- a/mt7615/eeprom.c	2026-12-09 14:53:11.000000000 +0700
-+++ b/mt7615/eeprom.c	2026-12-15 09:09:24.699058516 +0700
++++ b/mt7615/eeprom.c	2026-12-18 19:59:00.000000000 +0700
 @@ -81,6 +81,15 @@
  	if (ret < 0)
  		return ret;
@@ -148,3 +148,35 @@ Subject: [PATCH] wifi: mt76: serialize mt7603 tx_hang reads and load ZTE H196A
  	return mt7615_efuse_init(dev, addr);
  }
  
+@@ -340,8 +349,31 @@
+ 
+ 	ret = mt7615_check_eeprom(&dev->mt76);
+ 	if (ret && dev->mt76.otp.data) {
++		memset(dev->mt76.eeprom.data, 0, dev->mt76.eeprom.size);
+ 		memcpy(dev->mt76.eeprom.data, dev->mt76.otp.data,
+ 		       dev->mt76.otp.size);
++		if (is_mt7663(&dev->mt76) &&
++		    of_machine_is_compatible("zte,zxhn-h196a-v9")) {
++			u8 *eep = dev->mt76.eeprom.data;
++			bool zero = true;
++			int g;
++
++			for (g = 0; g < 8; g++) {
++				if (eep[MT7663_EE_TX0_5G_G0_TARGET_POWER + g * 3] ||
++				    eep[MT7663_EE_TX1_5G_G0_TARGET_POWER + g * 3]) {
++					zero = false;
++					break;
++				}
++			}
++			if (zero) {
++				for (g = 0; g < 8; g++) {
++					eep[MT7663_EE_TX0_5G_G0_TARGET_POWER + g * 3] = 0x24;
++					eep[MT7663_EE_TX1_5G_G0_TARGET_POWER + g * 3] = 0x24;
++				}
++				dev_info(dev->mt76.dev,
++					 "MT7663 eFuse has zero 5G target power; applying conservative 18 dBm/chain default\n");
++			}
++		}
+ 	} else {
+ 		dev->flash_eeprom = true;
+ 		mt7615_cal_free_data(dev);

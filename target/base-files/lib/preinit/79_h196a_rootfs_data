@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# On ZTE ZXHN H196A V9, stock fw_flashing only erases/writes up to the OpenWrt
+# header, leaving stale stock ZTE NAND pages (written with stock's OOB/ECC)
+# inside the upper rootfs_data partition. On first boot, JFFS2 fails to mount
+# with -EBADMSG (-74) / I/O error unless rootfs_data is cleanly erased first.
+
+h196a_check_rootfs_data() {
+	local idx magic mnt=/tmp/.h196a_jffs2_chk
+
+	[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || return 0
+	idx=$(find_mtd_index rootfs_data)
+	case "$idx" in ''|*[!0-9]*) return 0 ;; esac
+	[ -b "/dev/mtdblock${idx}" ] || return 0
+
+	# Never touch an active sysupgrade/jffs2reset DEADCODE marker (0xdeadc0de)
+	# so UPGRADE_BACKUP (/sysupgrade.tgz) is always preserved.
+	magic=$(dd if="/dev/mtd${idx}" bs=4 count=1 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	[ "$magic" = "deadc0de" ] && return 0
+
+	# Probe read-only JFFS2 mount: succeeds on both healthy JFFS2 overlays and
+	# freshly erased 0xFF flash; fails with I/O error on stale stock ECC/OOB.
+	mkdir -p "$mnt"
+	if mount -t jffs2 -o ro "/dev/mtdblock${idx}" "$mnt" 2>/dev/null; then
+		umount "$mnt" 2>/dev/null || true
+		rmdir "$mnt" 2>/dev/null || true
+		return 0
+	fi
+	rmdir "$mnt" 2>/dev/null || true
+
+	echo "h196a: rootfs_data (mtd${idx}) failed JFFS2 probe (stale stock ECC/OOB); erasing..."
+	mtd erase rootfs_data >/dev/null 2>&1 || true
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main h196a_check_rootfs_data
