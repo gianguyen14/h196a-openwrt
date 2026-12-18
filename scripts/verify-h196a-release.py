@@ -242,13 +242,19 @@ def main():
             "etc/init.d/h196a-trial",
             "etc/rc.d/S99h196a-trial",
             "etc/rc.wps/10-h196a-trial",
+            "lib/preinit/79_h196a_rootfs_data",
             "lib/upgrade/keep.d/h196a-trial",
             "lib/upgrade/platform.sh",
             "usr/sbin/h196a-trial-daemon",
             "usr/sbin/h196a-trial-keep",
             "usr/sbin/zte-return-to-stock",
             "usr/sbin/nanddump",
+            "usr/sbin/nandwrite",
             "usr/sbin/flash_erase",
+            "usr/sbin/ubiattach",
+            "usr/sbin/ubidetach",
+            "usr/sbin/ubiformat",
+            "usr/sbin/ubimkvol",
             "sbin/mtd",
             "lib/firmware/mediatek/mt7663_n9_rebb.bin",
             "lib/firmware/mediatek/mt7663pr2h_rebb.bin",
@@ -270,6 +276,7 @@ def main():
             "etc/uci-defaults/99-h196a-tuning",
             "etc/init.d/h196a-trial",
             "etc/rc.wps/10-h196a-trial",
+            "lib/preinit/79_h196a_rootfs_data",
             "lib/upgrade/platform.sh",
             "usr/sbin/h196a-trial-daemon",
             "usr/sbin/h196a-trial-keep",
@@ -327,14 +334,17 @@ def main():
         require(b"zte-dualslot" in k_raw,
                 "built kernel missing zte-dualslot MTD parser!")
 
-        # Verify platform.sh & zte-return-to-stock critical invariants
+        # Verify platform.sh, preinit UBIFS overlay & zte-return-to-stock invariants
         plat_txt = (sq_dir / "lib/upgrade/platform.sh").read_text()
-        require('RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump"' in plat_txt,
-                "platform.sh missing RAMFS_COPY_BIN for head/tr/nanddump")
+        require('RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump /usr/sbin/nandwrite /usr/sbin/ubidetach"' in plat_txt,
+                "platform.sh missing RAMFS_COPY_BIN for head/tr/nanddump/nandwrite/ubidetach")
         require("mtd erase rootfs_data" not in plat_txt,
                 "platform.sh must not erase stale rootfs_data partition")
-        require('mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write' in plat_txt,
-                "platform.sh missing mtd -s -j UPGRADE_BACKUP preservation")
+        require('nandwrite -q -p -s "$new_data_off" "$fw_dev" "$bkpfile"' in plat_txt,
+                "platform.sh missing nandwrite UPGRADE_BACKUP staging for UBIFS restore")
+        pre_txt = (sq_dir / "lib/preinit/79_h196a_rootfs_data").read_text()
+        require("ubiattach" in pre_txt and "ubiformat" in pre_txt and "ubimkvol" in pre_txt,
+                "79_h196a_rootfs_data missing UBI/UBIFS initialization")
         require("h196a_verify_slot_readback" in plat_txt and "h196a_write_and_verify" in plat_txt,
                 "platform.sh missing read-back verification / retry helpers")
         require('flash_erase -q "$fw_dev" "$body_size" 1' in plat_txt,

@@ -95,6 +95,7 @@ for setting in \
     PACKAGE_wpad-mesh-mbedtls \
     PACKAGE_kmod-batman-adv \
     PACKAGE_batctl-default \
+    PACKAGE_ubi-utils \
     BUILDBOT \
     REPRODUCIBLE_DEBUG_INFO; do
     if ! grep -Fxq "CONFIG_${setting}=y" .config; then

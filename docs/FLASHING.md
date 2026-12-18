@@ -10,9 +10,9 @@ Tải tại **[GitHub Releases](https://github.com/gianguyen14/h196a-openwrt/rel
 
 | Tệp | Kích thước | SHA-256 | Mục đích |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `05e84090d73eee67558bce5e48921c24b7c6da8fde09e2b56ad8e6fb00551289` | Nạp lần đầu từ Web UI firmware ZTE gốc |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `47141b0997d083909a7cd6dde5fceab73de03b067e4f3879a16db8cdb9b04029` | Nâng cấp khi đang chạy OpenWrt (có read-back verify) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.178.597 B (7,80 MiB) | `2957d17e2fcf1425556998a25d6c83672538c31a5fd158f8f042300e0ab15c54` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `e23434d7af00f2b8610965830866b748c5622269a92c61d9bdb6bf74cab1dbb9` | Nạp lần đầu từ Web UI firmware ZTE gốc |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `61b867d5b2b600bbb9306076ca1a5a8f476ffef1284126894bf3021869ebbaee` | Nâng cấp khi đang chạy OpenWrt (có read-back verify) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.177.821 B (7,80 MiB) | `58048fcbda7e1835e665625b11f6f41922bc47f98611b42a3bb97cd4927a392e` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
 
 ## 2. Ma trận tương thích nạp từ Web UI ZTE gốc
 
@@ -37,7 +37,7 @@ Tải tại **[GitHub Releases](https://github.com/gianguyen14/h196a-openwrt/rel
 3. Chọn tệp **`openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin`** → bấm **Upgrade** → xác nhận **OK**.
 4. **Tuyệt đối không rút nguồn trong 2–4 phút:**
    - Firmware gốc ghi OpenWrt vào **slot dự phòng** (giữ nguyên toàn bộ `bootloader`, `tag`, `wifi`, cấu hình và slot stock ZTE hiện tại), rồi tự khởi động lại.
-   - Lần boot đầu tiên OpenWrt tự động dọn rác ECC/OOB cũ trong `rootfs_data` (qua `79_h196a_rootfs_data`) và định dạng phân vùng JFFS2 `/overlay` (`16,3 MiB`), mất thêm ~20–30 giây.
+   - Lần boot đầu tiên OpenWrt tự động định dạng phân vùng `rootfs_data` sang **UBI + UBIFS `/overlay`** (qua `79_h196a_rootfs_data`), loại bỏ hoàn toàn lỗi hỏng on-die ECC `-74` của JFFS2 trên Winbond W25N01GV và chống mất cấu hình khi rút điện đột ngột (mất thêm ~15–20 giây ở lần boot đầu).
 
 ### Xử lý lỗi `"File upload failed."` trên Chrome/Edge
 Trình quản lý web đời 2017 của ZTE đẩy tệp qua `<iframe>` ẩn, dễ bị Chrome/Edge đời mới hủy ngay lập tức (chưa gửi file lên router, hoàn toàn an toàn). Nếu gặp lỗi này:
@@ -71,7 +71,7 @@ Trình quản lý web đời 2017 của ZTE đẩy tệp qua `<iframe>` ẩn, d�
     ```sh
     h196a-trial-keep
     ```
-  - Khi **đèn đỏ tắt** nghĩa là đã lưu khóa `/etc/h196a-trial-committed` bền trên JFFS2 (và được tự động giữ lại khi `sysupgrade` về sau).
+  - Khi **đèn đỏ tắt** nghĩa là đã lưu khóa `/etc/h196a-trial-committed` bền trên **UBIFS `/overlay`** (và được tự động giữ lại khi `sysupgrade` về sau).
 - **Nếu không vào được `192.168.1.1`:** **đừng tắt nguồn**, cứ chờ đủ **15 phút** để `h196a-trial` tự động xóa header OpenWrt và khởi động lại về firmware ZTE gốc.
 
 ### Cấu hình cơ bản sau khi vào được OpenWrt

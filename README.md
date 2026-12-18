@@ -15,7 +15,7 @@ Firmware OpenWrt (Linux **6.18.66 SMP** + **LuCI**) dành cho router Wi-Fi AC120
 | Thành phần | Thông số phần cứng | Trạng thái trên bo thật |
 |---|---|---|
 | **CPU / RAM** | Sanechips ZX279128S (2× ARM Cortex-A9) · 128 MiB RAM | ✅ 2/2 nhân SMP online, L2C-310 chống deadlock |
-| **Flash SPI-NAND** | 128 MiB (Winbond W25N01GV, 2 KiB page / 128 KiB EB) | ✅ Dual-Slot động (`16,3 MiB` JFFS2 `/overlay`), tự dọn rác ECC boot đầu |
+| **Flash SPI-NAND** | 128 MiB (Winbond W25N01GV, 2 KiB page / 128 KiB EB) | ✅ Dual-Slot động (**UBI + UBIFS `/overlay`**, không ghi OOB 2 lần, chống lỗi ECC `-74` & chống mất cấu hình khi rút điện) |
 | **Ethernet** | 4× GEPHY nội (`wan` + `lan1–lan3`, V9.1.0 dùng 3 cổng) | ✅ Hoạt động ổn định, đọc MAC gốc từ phân vùng `tag` |
 | **Wi-Fi 2,4 GHz** | MediaTek MT7603E (PCIe Gen.1 x1, `14c3:7603`) | ✅ AP 20 dBm, đọc caldata `wifi` hoặc fallback eFuse |
 | **Wi-Fi 5 GHz** | MediaTek MT7613BE / MT7663 (PCIe Gen.1 x1, `14c3:7663`) | ✅ VHT80 đạt `546 MBit/s`, hỗ trợ 802.11s Mesh SAE (`wpad-mesh-mbedtls`) + `batman-adv` |
@@ -31,9 +31,9 @@ Tải tại trang **[Releases](https://github.com/gianguyen14/h196a-openwrt/rele
 
 | Tệp | Kích thước | SHA-256 | Công dụng |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `05e84090d73eee67558bce5e48921c24b7c6da8fde09e2b56ad8e6fb00551289` | Nạp lần đầu từ trang Web firmware ZTE gốc |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `47141b0997d083909a7cd6dde5fceab73de03b067e4f3879a16db8cdb9b04029` | Nâng cấp khi router đang chạy OpenWrt |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.178.597 B (7,80 MiB) | `2957d17e2fcf1425556998a25d6c83672538c31a5fd158f8f042300e0ab15c54` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `e23434d7af00f2b8610965830866b748c5622269a92c61d9bdb6bf74cab1dbb9` | Nạp lần đầu từ trang Web firmware ZTE gốc |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `61b867d5b2b600bbb9306076ca1a5a8f476ffef1284126894bf3021869ebbaee` | Nâng cấp khi router đang chạy OpenWrt |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.177.821 B (7,80 MiB) | `58048fcbda7e1835e665625b11f6f41922bc47f98611b42a3bb97cd4927a392e` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
 
 ---
 

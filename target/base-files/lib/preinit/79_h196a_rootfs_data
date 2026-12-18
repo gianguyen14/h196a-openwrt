@@ -1,34 +1,101 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# On ZTE ZXHN H196A V9, stock fw_flashing only erases/writes up to the OpenWrt
-# header, leaving stale stock ZTE NAND pages (written with stock's OOB/ECC)
-# inside the upper rootfs_data partition. On first boot, JFFS2 fails to mount
-# with -EBADMSG (-74) / I/O error unless rootfs_data is cleanly erased first.
+# On ZTE ZXHN H196A V9 (Winbond W25N01GV / on-die ECC SPI-NAND), JFFS2's 2-pass
+# write (OOB cleanmarker first, then page 0 data) corrupts on-die ECC and yields
+# -EBADMSG (-74) on reboot, wiping /overlay.
+#
+# Use UBI + UBIFS on mtd "rootfs_data" instead: UBI never writes OOB, writes
+# each NAND page at most once, handles bad blocks and power cuts cleanly, and
+# fstools (ubi priority 20 > mtd priority 10) mounts /dev/ubi0_0 automatically.
 
-h196a_check_rootfs_data() {
-	local idx magic mnt=/tmp/.h196a_jffs2_chk
+h196a_extract_sysupgrade_backup() {
+	local mtd_dev="$1" hdr=/tmp/.h196a-bkp.hdr bkp=/tmp/.h196a-bkp.tgz
+	local magic len exp_crc got_crc dump_len
+
+	nanddump -q -l 2048 -s 0 --bb=skipbad -f "$hdr" "$mtd_dev" 2>/dev/null || return 1
+	magic=$(dd if="$hdr" bs=1 count=4 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	[ "$magic" = "deadc0de" ] || { rm -f "$hdr"; return 1; }
+
+	len=$(dd if="$hdr" bs=1 skip=4 count=4 2>/dev/null | hexdump -v -e '1/4 "%u"')
+	exp_crc=$(dd if="$hdr" bs=1 skip=8 count=4 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	rm -f "$hdr"
+
+	case "$len" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$len" -gt 0 ] && [ "$len" -le 4194304 ] || return 1
+
+	dump_len=$(( ((len + 12 + 2047) / 2048) * 2048 ))
+	nanddump -q -l "$dump_len" -s 0 --bb=skipbad "$mtd_dev" 2>/dev/null | \
+		tail -c +13 | head -c "$len" > "$bkp" || { rm -f "$bkp"; return 1; }
+	[ "$(wc -c < "$bkp")" -eq "$len" ] || { rm -f "$bkp"; return 1; }
+
+	got_crc=$(gzip -1 -c < "$bkp" | tail -c 8 | head -c 4 | hexdump -v -e '1/1 "%02x"')
+	if [ "$got_crc" != "$exp_crc" ]; then
+		echo "h196a: sysupgrade backup CRC mismatch ($got_crc != $exp_crc); ignoring"
+		rm -f "$bkp"
+		return 1
+	fi
+
+	# 80_mount_root natively restores /tmp/sysupgrade.tar after mounting /overlay
+	if zcat "$bkp" > /tmp/sysupgrade.tar 2>/dev/null && [ -s /tmp/sysupgrade.tar ]; then
+		echo "h196a: staged sysupgrade backup (${len}B, CRC OK) for UBIFS restore"
+	else
+		rm -f /tmp/sysupgrade.tar
+	fi
+	rm -f "$bkp"
+	return 0
+}
+
+h196a_format_ubi_overlay() {
+	local idx="$1"
+	ubidetach -m "$idx" >/dev/null 2>&1 || true
+	ubiformat -q -y "/dev/mtd${idx}" >/dev/null 2>&1 || return 1
+	ubiattach -m "$idx" -d 0 >/dev/null 2>&1 || return 1
+	ubimkvol /dev/ubi0 -N rootfs_data -m >/dev/null 2>&1 || return 1
+	return 0
+}
+
+h196a_attach_ubi_overlay() {
+	local idx magic
 
 	[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || return 0
 	idx=$(find_mtd_index rootfs_data)
 	case "$idx" in ''|*[!0-9]*) return 0 ;; esac
-	[ -b "/dev/mtdblock${idx}" ] || return 0
+	[ -c "/dev/mtd${idx}" ] || return 0
+	[ -e /sys/class/ubi/ubi0/ubi0_0 ] && return 0
 
-	# Never touch an active sysupgrade/jffs2reset DEADCODE marker (0xdeadc0de)
-	# so UPGRADE_BACKUP (/sysupgrade.tgz) is always preserved.
-	magic=$(dd if="/dev/mtd${idx}" bs=4 count=1 2>/dev/null | hexdump -v -e '1/1 "%02x"')
-	[ "$magic" = "deadc0de" ] && return 0
-
-	# Probe read-only JFFS2 mount: succeeds on both healthy JFFS2 overlays and
-	# freshly erased 0xFF flash; fails with I/O error on stale stock ECC/OOB.
-	mkdir -p "$mnt"
-	if mount -t jffs2 -o ro "/dev/mtdblock${idx}" "$mnt" 2>/dev/null; then
-		umount "$mnt" 2>/dev/null || true
-		rmdir "$mnt" 2>/dev/null || true
+	# Check if sysupgrade staged a backup blob at offset 0 of rootfs_data
+	magic=$(nanddump -q -l 2048 -s 0 --bb=skipbad "/dev/mtd${idx}" 2>/dev/null | \
+		dd bs=1 count=4 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	if [ "$magic" = "deadc0de" ]; then
+		h196a_extract_sysupgrade_backup "/dev/mtd${idx}" || true
+		echo "h196a: formatting UBI/UBIFS rootfs_data (mtd${idx}) after sysupgrade..."
+		h196a_format_ubi_overlay "$idx" || \
+			echo "h196a: WARNING: UBI format failed on mtd${idx}"
 		return 0
 	fi
-	rmdir "$mnt" 2>/dev/null || true
 
-	echo "h196a: rootfs_data (mtd${idx}) failed JFFS2 probe (stale stock ECC/OOB); erasing..."
-	mtd erase rootfs_data >/dev/null 2>&1 || true
+	# Normal boot / power-cut recovery: attach existing UBI container cleanly
+	if ubiattach -m "$idx" -d 0 >/dev/null 2>&1; then
+		if [ ! -e /sys/class/ubi/ubi0/ubi0_0 ]; then
+			ubimkvol /dev/ubi0 -N rootfs_data -m >/dev/null 2>&1 || true
+		fi
+		return 0
+	fi
+
+	# First boot after factory.bin (stale stock/JFFS2 data on mtd9): format UBI
+	echo "h196a: initializing UBI/UBIFS rootfs_data on mtd${idx}..."
+	h196a_format_ubi_overlay "$idx" || \
+		echo "h196a: WARNING: UBI init failed on mtd${idx}"
 }
 
-[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main h196a_check_rootfs_data
+h196a_failsafe_attach_ubi() {
+	local idx
+	[ "$(board_name)" = "zte,zxhn-h196a-v9" ] || return 0
+	idx=$(find_mtd_index rootfs_data)
+	case "$idx" in ''|*[!0-9]*) return 0 ;; esac
+	[ -e /sys/class/ubi/ubi0 ] || ubiattach -m "$idx" -d 0 >/dev/null 2>&1 || true
+}
+
+[ "$INITRAMFS" = "1" ] || {
+	boot_hook_add preinit_main h196a_attach_ubi_overlay
+	boot_hook_add failsafe h196a_failsafe_attach_ubi
+}

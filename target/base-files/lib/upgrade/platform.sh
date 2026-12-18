@@ -3,7 +3,7 @@
 
 PART_NAME=firmware
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump"
+RAMFS_COPY_BIN="/usr/bin/head /usr/bin/tr /usr/sbin/nanddump /usr/sbin/nandwrite /usr/sbin/ubidetach"
 
 H196A_SLOT_MARKER="33333333cccccccc88888888dddddddd"
 H196A_INNER_MAGIC="333333336666666699999999cccccccc"
@@ -238,8 +238,14 @@ h196a_verify_slot_readback() {
 h196a_write_and_verify() {
 	local fw_idx="$1" fullfile="$2" kpad_size="$3" rpad_size="$4"
 	local body_size="$5" new_data_off="$6" remain_eb="$7" hfile="$8"
+	local bkpfile="${9:-}"
 	local fw_dev="/dev/mtd${fw_idx}"
-	local attempt=1 rc
+	local data_idx attempt=1 rc
+
+	data_idx=$(find_mtd_index rootfs_data 2>/dev/null || true)
+	if [ -n "$data_idx" ] && command -v ubidetach >/dev/null 2>&1; then
+		ubidetach -m "$data_idx" 2>/dev/null || true
+	fi
 
 	while [ "$attempt" -le 2 ]; do
 		if [ "$attempt" -eq 2 ]; then
@@ -248,12 +254,13 @@ h196a_write_and_verify() {
 		mtd erase header || return 1
 		flash_erase -q "$fw_dev" "$new_data_off" "$remain_eb" || return 1
 		rc=0
-		if [ -n "${UPGRADE_BACKUP:-}" ]; then
-			mtd -s "$new_data_off" -j "$UPGRADE_BACKUP" write "$fullfile" firmware || rc=$?
-		else
-			mtd write "$fullfile" firmware || rc=$?
-		fi
+		mtd write "$fullfile" firmware || rc=$?
 		if [ "$rc" -eq 0 ] && h196a_verify_slot_readback "$fw_dev" "$kpad_size" "$rpad_size" "$hfile"; then
+			if [ -n "$bkpfile" ] && [ -s "$bkpfile" ]; then
+				nandwrite -q -p -s "$new_data_off" "$fw_dev" "$bkpfile" || {
+					echo "WARNING: failed to stage sysupgrade backup at new_data_off; continuing with clean UBIFS" >&2
+				}
+			fi
 			return 0
 		fi
 		if [ "$attempt" -eq 1 ]; then
@@ -272,12 +279,12 @@ h196a_do_upgrade() {
 	local tar_file="$1"
 	local board_dir fw_idx fw_off act_ser peer_ser new_ser tool
 	local kfile=/tmp/h196a-k.bin rfile=/tmp/h196a-r.bin hfile=/tmp/h196a-hdr.bin
-	local hblk=/tmp/h196a-hblk.bin fullfile=/tmp/h196a-slot.bin
+	local hblk=/tmp/h196a-hblk.bin fullfile=/tmp/h196a-slot.bin bkpfile=""
 	local kpad_size=$((H196A_KERNEL_EXTENT))
-	local rsize rpad_size rpad_rem body_size new_data_off remain_eb
+	local rsize rpad_size rpad_rem body_size new_data_off remain_eb bkp_len
 
 	set -o pipefail || exit 1
-	for tool in nanddump mtd flash_erase head tr; do
+	for tool in nanddump nandwrite mtd flash_erase head tr; do
 		command -v "$tool" >/dev/null || exit 1
 	done
 	h196a_check_image "$tar_file" || exit 1
@@ -350,14 +357,23 @@ h196a_do_upgrade() {
 	[ "$(wc -c < "$fullfile")" -eq "$new_data_off" ] || exit 1
 	if [ -n "$UPGRADE_BACKUP" ]; then
 		[ -s "$UPGRADE_BACKUP" ] || exit 1
-		[ "$(wc -c < "$UPGRADE_BACKUP")" -le $(((remain_eb - 2) * H196A_EBS)) ] || exit 1
-		printf '\336\255\300\336' >> "$fullfile" || exit 1
+		bkp_len=$(wc -c < "$UPGRADE_BACKUP") || exit 1
+		[ "$bkp_len" -gt 0 ] && [ "$bkp_len" -le 4194304 ] && \
+			[ "$bkp_len" -le $(((remain_eb - 2) * H196A_EBS)) ] || exit 1
+		bkpfile=/tmp/h196a-bkp.bin
+		{
+			printf '\336\255\300\336'
+			h196a_u32le "$bkp_len"
+			h196a_crc32_le < "$UPGRADE_BACKUP"
+			cat "$UPGRADE_BACKUP"
+		} > "$bkpfile" || exit 1
+		[ "$(wc -c < "$bkpfile")" -eq $((bkp_len + 12)) ] || exit 1
 	fi
 	h196a_layout || exit 1
 	[ "$(h196a_mtd_attr firmware offset)" = "$fw_off" ] || exit 1
 	[ "$(find_mtd_index firmware)" = "$fw_idx" ] || exit 1
 	h196a_write_and_verify "$fw_idx" "$fullfile" "$kpad_size" "$rpad_size" \
-		"$body_size" "$new_data_off" "$remain_eb" "$hfile" || exit 1
+		"$body_size" "$new_data_off" "$remain_eb" "$hfile" "$bkpfile" || exit 1
 }
 
 platform_check_image() {

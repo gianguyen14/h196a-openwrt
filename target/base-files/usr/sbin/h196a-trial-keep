@@ -15,13 +15,13 @@ clear_trial_led() {
 	fi
 }
 
-# On real router runtime, ensure JFFS2 overlay is mounted so the marker persists
-# across reboots instead of landing in volatile tmpfs during first-boot format.
+# On real router runtime, ensure persistent overlay (ubifs/jffs2) is mounted so
+# the marker persists across reboots instead of landing in volatile tmpfs.
 if [ -z "$ROOT" ] && [ -r "$MOUNTS" ]; then
 	wait_sec=0
-	while ! grep -q ' /overlay jffs2 ' "$MOUNTS" 2>/dev/null; do
+	while ! grep -qE ' /overlay (ubifs|jffs2) ' "$MOUNTS" 2>/dev/null; do
 		if [ "$wait_sec" -ge 30 ]; then
-			echo "ERROR: /overlay (jffs2) is not mounted yet; wait for firstboot format and retry." >&2
+			echo "ERROR: /overlay (ubifs/jffs2) is not mounted yet; wait for firstboot format and retry." >&2
 			exit 1
 		fi
 		sleep 1
