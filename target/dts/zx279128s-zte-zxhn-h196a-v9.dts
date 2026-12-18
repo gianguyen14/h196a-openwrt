@@ -161,17 +161,49 @@
 	};
 };
 
-/* Dual PCIe radios: MT7613E/MT7663 (5 GHz) and MT7603E (2.4 GHz). */
+/* Dual PCIe radios (verified on real H196A V9 hardware):
+ *  - pcie0 (@f000000, domain 0000, 0000:01:00.0): MT7613BE/MT7663 (5 GHz)
+ *  - pcie1 (@f100000, domain 0001, 0001:01:00.0): MT7603E (2.4 GHz)
+ * Each endpoint sits behind a [1cf2:6830] PCIe Root Port at 00:00.0.
+ */
 &pcie0 {
 	reset-gpios = <&gpio3 5 GPIO_ACTIVE_LOW>;
 	enable-gpios = <&gpio3 7 GPIO_ACTIVE_HIGH>;
 	status = "okay";
+
+	pcie@0,0 {
+		device_type = "pci";
+		reg = <0x0000 0 0 0 0>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		ranges;
+
+		wifi@0,0 {
+			reg = <0x0000 0 0 0 0>;
+			nvmem-cells = <&cal_wifi_5g>;
+			nvmem-cell-names = "eeprom";
+		};
+	};
 };
 
 &pcie1 {
 	reset-gpios = <&gpio3 5 GPIO_ACTIVE_LOW>;
 	enable-gpios = <&gpio3 7 GPIO_ACTIVE_HIGH>;
 	status = "okay";
+
+	pcie@0,0 {
+		device_type = "pci";
+		reg = <0x0000 0 0 0 0>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		ranges;
+
+		wifi@0,0 {
+			reg = <0x0000 0 0 0 0>;
+			nvmem-cells = <&cal_wifi_2g>;
+			nvmem-cell-names = "eeprom";
+		};
+	};
 };
 
 &serial0 {
@@ -237,6 +269,20 @@
 				label = "wifi";
 				reg = <0x0200000 0x0100000>;
 				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					cal_wifi_2g: cal@0 {
+						reg = <0x0 0x400>;
+					};
+
+					cal_wifi_5g: cal@20000 {
+						reg = <0x20000 0x1000>;
+					};
+				};
 			};
 
 			partition@300000 {

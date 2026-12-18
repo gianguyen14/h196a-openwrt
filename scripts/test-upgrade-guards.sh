@@ -34,7 +34,7 @@ test_layout() {
 	replacement=
 	h196a_layout
 	for attr in peer_slot.offset firmware.size header.offset header.size firmware.erasesize \
-		peer_slot.writesize header.bad_blocks firmware.bad_blocks peer_slot.bad_blocks \
+		peer_slot.writesize header.bad_blocks firmware.bad_blocks \
 		peer_slot.flags firmware.flags header.flags; do
 		override=$attr
 		replacement=
@@ -43,6 +43,13 @@ test_layout() {
 		[ "$attr" != peer_slot.flags ] || replacement=0xc00
 		reject h196a_layout
 	done
+	# Read-only peer_slot commonly has 1+ factory bad blocks on real SPI-NAND;
+	# it is never written and is scanned with --bb=skipbad, so layout must pass.
+	override=peer_slot.bad_blocks
+	replacement=1
+	h196a_layout
+	override=
+	replacement=
 	# Two different partition names pointing to the same region must fail.
 	override=peer_slot.offset
 	replacement=$mock_active

@@ -62,7 +62,10 @@ h196a_layout() {
 	for part in firmware header peer_slot; do
 		[ "$(h196a_mtd_attr "$part" erasesize)" = "$H196A_EBS" ] || return 1
 		[ "$(h196a_mtd_attr "$part" writesize)" = 2048 ] || return 1
-		[ "$(h196a_mtd_attr "$part" bad_blocks)" = 0 ] || return 1
+		# Writable firmware/header must have 0 bad blocks so logical write offsets
+		# match physical offsets; read-only peer_slot is scanned with --bb=skipbad
+		# and commonly carries 1+ factory bad blocks on real SPI-NAND.
+		[ "$part" = peer_slot ] || [ "$(h196a_mtd_attr "$part" bad_blocks)" = 0 ] || return 1
 		flags=$(h196a_mtd_attr "$part" flags) || return 1
 		[ -n "$flags" ] || return 1
 		case "$part" in
