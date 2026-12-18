@@ -171,8 +171,10 @@ def main():
     manifest = artifact(".manifest").read_text()
     packages = {line.split()[0] for line in manifest.splitlines() if line.strip()}
     needed = set("luci uhttpd dropbear firewall4 dnsmasq ppp-mod-pppoe kmod-nft-nat kmod-nft-offload "
-                 "kmod-mt7603 kmod-mt7615e kmod-mt7663-firmware-ap wpad-basic-mbedtls".split())
+                 "kmod-mt7603 kmod-mt7615e kmod-mt7663-firmware-ap "
+                 "wpad-mesh-mbedtls kmod-batman-adv batctl-default".split())
     require(not needed - packages, f"missing packages: {sorted(needed - packages)}")
+    require("wpad-basic-mbedtls" not in packages, "unexpected wpad-basic-mbedtls alongside wpad-mesh-mbedtls")
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         dtb = tmp / "board.dtb"

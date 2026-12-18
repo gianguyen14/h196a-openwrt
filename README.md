@@ -18,7 +18,7 @@ Firmware OpenWrt (Linux **6.18.66 SMP** + **LuCI**) dành cho router Wi-Fi AC120
 | **Flash SPI-NAND** | 128 MiB (Winbond W25N01GV, 2 KiB page / 128 KiB EB) | ✅ Dual-Slot động (`16,3 MiB` JFFS2 `/overlay`), tự dọn rác ECC boot đầu |
 | **Ethernet** | 4× GEPHY nội (`wan` + `lan1–lan3`, V9.1.0 dùng 3 cổng) | ✅ Hoạt động ổn định, đọc MAC gốc từ phân vùng `tag` |
 | **Wi-Fi 2,4 GHz** | MediaTek MT7603E (PCIe Gen.1 x1, `14c3:7603`) | ✅ AP 20 dBm, đọc caldata `wifi` hoặc fallback eFuse |
-| **Wi-Fi 5 GHz** | MediaTek MT7613BE / MT7663 (PCIe Gen.1 x1, `14c3:7663`) | ✅ VHT80 đạt `546 MBit/s`, hỗ trợ cả `wifi` caldata lẫn eFuse cal-free |
+| **Wi-Fi 5 GHz** | MediaTek MT7613BE / MT7663 (PCIe Gen.1 x1, `14c3:7663`) | ✅ VHT80 đạt `546 MBit/s`, hỗ trợ 802.11s Mesh SAE (`wpad-mesh-mbedtls`) + `batman-adv` |
 | **LED & Nút bấm** | 3 LED trạng thái (Đỏ/Xanh lá/Xanh dương) · Reset & WPS | ✅ Hoạt động đầy đủ (Failsafe Reset + WPS xác nhận Trial-Boot) |
 | **Tăng tốc NAT** | Software Flow Offload + Packet Steering · IPv4 PPE HW-NAT | ✅ Software Offload bật sẵn · IPv4 PPE có sẵn trong nhân (mặc định tắt, bật tay trong LuCI) |
 | **An toàn & Rollback** | Dual-Slot + Trial-Boot 15 phút + Read-back Verify | ✅ Giữ nguyên stock gốc, tự hoàn tác sau 15 phút nếu chưa xác nhận |
@@ -31,9 +31,9 @@ Tải tại trang **[Releases](https://github.com/gianguyen14/h196a-openwrt/rele
 
 | Tệp | Kích thước | SHA-256 | Công dụng |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (8,63 MiB) | `f382fa3c2f7e19005e3f6ea6782d0d7a2a1091a760383c4654524cb04663232c` | Nạp lần đầu từ trang Web firmware ZTE gốc |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.274.189 B (7,89 MiB) | `b58b5c8cea538a7eced8c5c9668c44c2e9f6b3d5142932d334e6e045e853a8fc` | Nâng cấp khi router đang chạy OpenWrt |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.897.037 B (7,53 MiB) | `b8e67e7b1dee6bdbc2a30fca203d7773a32c01bc9ed3f15f3294a1c67f88e448` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `05e84090d73eee67558bce5e48921c24b7c6da8fde09e2b56ad8e6fb00551289` | Nạp lần đầu từ trang Web firmware ZTE gốc |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `47141b0997d083909a7cd6dde5fceab73de03b067e4f3879a16db8cdb9b04029` | Nâng cấp khi router đang chạy OpenWrt |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.178.597 B (7,80 MiB) | `2957d17e2fcf1425556998a25d6c83672538c31a5fd158f8f042300e0ab15c54` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
 
 ---
 

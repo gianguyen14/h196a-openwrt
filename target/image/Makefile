@@ -51,7 +51,8 @@ define Device/zte_zxhn-h196a-v9
   BLOCKSIZE := 128k
   PAGESIZE := 2048
   DEVICE_PACKAGES := kmod-mt7603 kmod-mt7615e kmod-mt7663-firmware-ap \
-	wpad-basic-mbedtls luci mtd nand-utils
+	-wpad-basic-mbedtls wpad-mesh-mbedtls kmod-batman-adv batctl-default \
+	luci mtd nand-utils
   IMAGES := sysupgrade.bin factory.bin
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
   IMAGE/factory.bin := zte-h196a-factory

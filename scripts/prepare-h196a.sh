@@ -92,6 +92,9 @@ for setting in \
     PACKAGE_kmod-mt7603 \
     PACKAGE_kmod-mt7615e \
     PACKAGE_kmod-mt7663-firmware-ap \
+    PACKAGE_wpad-mesh-mbedtls \
+    PACKAGE_kmod-batman-adv \
+    PACKAGE_batctl-default \
     BUILDBOT \
     REPRODUCIBLE_DEBUG_INFO; do
     if ! grep -Fxq "CONFIG_${setting}=y" .config; then
@@ -103,6 +106,7 @@ done
 for unset_setting in \
     ALL_NONSHARED \
     ALL_KMODS \
+    PACKAGE_wpad-basic-mbedtls \
     COLLECT_KERNEL_DEBUG \
     SIGNED_PACKAGES \
     SIGN_EACH_PACKAGE \

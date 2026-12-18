@@ -10,9 +10,9 @@ Tải tại **[GitHub Releases](https://github.com/gianguyen14/h196a-openwrt/rel
 
 | Tệp | Kích thước | SHA-256 | Mục đích |
 |---|---:|---|---|
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.044.500 B (8,63 MiB) | `f382fa3c2f7e19005e3f6ea6782d0d7a2a1091a760383c4654524cb04663232c` | Nạp lần đầu từ Web UI firmware ZTE gốc |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.274.189 B (7,89 MiB) | `b58b5c8cea538a7eced8c5c9668c44c2e9f6b3d5142932d334e6e045e853a8fc` | Nâng cấp khi đang chạy OpenWrt (có read-back verify) |
-| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 7.897.037 B (7,53 MiB) | `b8e67e7b1dee6bdbc2a30fca203d7773a32c01bc9ed3f15f3294a1c67f88e448` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-factory.bin` | 9.306.644 B (8,88 MiB) | `05e84090d73eee67558bce5e48921c24b7c6da8fde09e2b56ad8e6fb00551289` | Nạp lần đầu từ Web UI firmware ZTE gốc |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-squashfs-sysupgrade.bin` | 8.581.389 B (8,18 MiB) | `47141b0997d083909a7cd6dde5fceab73de03b067e4f3879a16db8cdb9b04029` | Nâng cấp khi đang chạy OpenWrt (có read-back verify) |
+| `openwrt-sanechips-generic-zte_zxhn-h196a-v9-initramfs.uImage` | 8.178.597 B (7,80 MiB) | `2957d17e2fcf1425556998a25d6c83672538c31a5fd158f8f042300e0ab15c54` | Chạy thử trên RAM qua U-Boot TFTP (cần dây UART) |
 
 ## 2. Ma trận tương thích nạp từ Web UI ZTE gốc
 
