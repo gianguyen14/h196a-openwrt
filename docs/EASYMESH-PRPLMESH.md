@@ -59,18 +59,22 @@ Công thức đóng gói nằm tại [`package/prplmesh-stock/`](../package/prpl
 
 ### Danh sách `.apk` & SHA-256 (`arm_cortex-a9`, Linux 6.18)
 
-| File `.apk` | Dung lượng | SHA-256 |
-|---|---:|---|
-| `prplmesh-agent-6.0.1-r5.apk` *(khuyên dùng cho H196A)* | 3.4 MiB | `46459c34af68dc3d8902f1ca1b8375150cca115741191b500e475d23a9d2cf2f` |
-| `prplmesh-stock-6.0.1-r5.apk` *(đủ Controller+Agent, tùy chọn)* | 4.7 MiB | `bcf084a889ba3d6bf8e2deab84c810300db19b4dcd37def9066fe10c78807b77` |
-| `libstdcpp6-15.3.0-r5.apk` | 594 KiB | `5c4be351ccd1ab52b4b039fc0bc9b74bdaafd8f35b5e1a9c7904fab85153873b` |
-| `libopenssl3-3.5.9-r2.apk` | 1.8 MiB | `d088dcdf28d1ee940988afe4499477e492c41cca2058680ae5262f2547c5b793` |
-| `libnl-core200-3.12.0-r2.apk` | 37 KiB | `9c74c72807707ad692084b54c01f49f49edf42129e82ea9be5408e3300a00d30` |
-| `libnl-genl200-3.12.0-r2.apk` | 7.3 KiB | `9cce4f12d5de58697b063f182e8577d7a32de9cdcad6c5c6e560d70453c1f3ba` |
-| `libnl-route200-3.12.0-r2.apk` | 172 KiB | `be5925f664dc14762e453cbb2b915c396c8095f39240807120a3b97c6b7a41d4` |
-| `hostapd-utils-2026.12.03~96e58eab-r4.apk` | 20 KiB | `7b5cc0baa921d84a86f4dadc9f7d6b729e450a797b6a1a0c2b940d3cfda9436d` |
-| `wpa-cli-2026.12.03~96e58eab-r4.apk` | 34 KiB | `d94e0a733aee4ef4b5e501816e0373a8db2d6a19a37983199e629612cdf7d632` |
-| `h196a-prplmesh-6.0.1-r5-arm_cortex-a9-apks.tar.gz` *(gói tổng hợp trên Release)* | 11 MiB | `98af4ebaecf3e56cbe624ac4114f578a1f6a453922fce99368e758f37ca712e7` |
+Toàn bộ gói trên GitHub Release `openwrt-antigravity` đã được **ký số bằng ECDSA P-256** (`apk adbsign` + chỉ mục `packages.adb` đã ký) và kiểm chứng cài đặt trực tiếp bằng binary `apk` ARM thật dưới `qemu-arm` trên rootfs H196A **không cần `--allow-untrusted` hay `--force-non-repository`**. Khóa công khai [`h196a-openwrt.pem`](../target/base-files/etc/apk/keys/h196a-openwrt.pem) cũng đi kèm trong gói nén và đã tích hợp sẵn vào `target/base-files/etc/apk/keys/` cho các bản build firmware sau.
+
+| File trong gói Release (đã ký ECDSA P-256) | Dung lượng | SHA-256 (bản đã ký trên Release) | SHA-256 (build không ký tái lập) |
+|---|---:|---|---|
+| `prplmesh-agent-6.0.1-r5.apk` *(khuyên dùng cho H196A)* | 3.4 MiB | `d6d0ed05d8a957b9c645788c6e88ea634924bb750caf64f2292c049a7b81f92f` | `46459c34af68dc3d8902f1ca1b8375150cca115741191b500e475d23a9d2cf2f` |
+| `prplmesh-stock-6.0.1-r5.apk` *(Controller+Agent, tùy chọn)* | 4.7 MiB | `edb29990caf4a452b903e2ffe18c10b4d3cfff048886373eb3bf71e7a46195da` | `bcf084a889ba3d6bf8e2deab84c810300db19b4dcd37def9066fe10c78807b77` |
+| `libstdcpp6-15.3.0-r5.apk` | 594 KiB | `8e8b7a87675cb2be0cc9aa3cd677d739a3181e8c9f080d58e60184b604e0f77d` | `5c4be351ccd1ab52b4b039fc0bc9b74bdaafd8f35b5e1a9c7904fab85153873b` |
+| `libopenssl3-3.5.9-r2.apk` | 1.8 MiB | `f6b27dc4bedd6ab2ed6f65db14df89dc24d8a9c96f5bb88260e5d75f313e0f5c` | `d088dcdf28d1ee940988afe4499477e492c41cca2058680ae5262f2547c5b793` |
+| `libnl-core200-3.12.0-r2.apk` | 37 KiB | `96f2ef645b53aa3c709bc7bb617ea995dd08521a49ba51d73656a48a590ad4c6` | `9c74c72807707ad692084b54c01f49f49edf42129e82ea9be5408e3300a00d30` |
+| `libnl-genl200-3.12.0-r2.apk` | 7.3 KiB | `870d8db49d7556f253640eba897dda079d4963b68b1e9d886a8dd42996c69fb7` | `9cce4f12d5de58697b063f182e8577d7a32de9cdcad6c5c6e560d70453c1f3ba` |
+| `libnl-route200-3.12.0-r2.apk` | 172 KiB | `b42b4f3629da143194200a62174a4a7a6b929249bb4bc7120904e933777d92b7` | `be5925f664dc14762e453cbb2b915c396c8095f39240807120a3b97c6b7a41d4` |
+| `hostapd-utils-2026.12.03~96e58eab-r4.apk` | 20 KiB | `4069a57eb948963a2ad43114cd070351bc19d0237b5859ffa9d2432588b9aa8e` | `7b5cc0baa921d84a86f4dadc9f7d6b729e450a797b6a1a0c2b940d3cfda9436d` |
+| `wpa-cli-2026.12.03~96e58eab-r4.apk` | 34 KiB | `b20b0847ebe363546e9c146df762161b3a57e1906711f2b05701a82fecc3e8fb` | `d94e0a733aee4ef4b5e501816e0373a8db2d6a19a37983199e629612cdf7d632` |
+| `packages.adb` *(chỉ mục repo đã ký)* | 3.6 KiB | `c5841015cfe53baada3fa3015e224898fbf35e1e223cfc5a4c82abded2dad091` | — |
+| `h196a-openwrt.pem` *(khóa công khai ECDSA P-256)* | 178 B | `305a5b4ebd7007c4cae1ca1d6892f6fcc033c7d7b77c160ec408ce8dd6ea143d` | — |
+| `h196a-prplmesh-6.0.1-r5-arm_cortex-a9-apks.tar.gz` *(gói tổng hợp trên Release)* | 11 MiB | `6844a9340302b101f85b3b20ca006808aedf3018168d59d19edb5bf81b882ce6` | — |
 
 ### Cách tự build lại để đối chiếu (reproducible)
 
@@ -92,21 +96,15 @@ bash scripts/build-prplmesh-apks.sh /tmp/h196a-tree /tmp/h196a-prplmesh-apks
 ### 4.1 Cài đặt trên H196A V9 (OpenWrt)
 
 1. Kiểm tra bản nền H196A đang chạy bản UBIFS mới nhất (`283122b`, `/overlay` là `ubifs` ~15.6 MiB, `h196a-trial-keep` đã chạy thành công, và 5 GHz đã đạt công suất thật ~18–20 dBm).
-2. Tải gói `h196a-prplmesh-6.0.1-r5-arm_cortex-a9-apks.tar.gz` từ GitHub Release `openwrt-antigravity`, giải nén vào `/tmp/prplmesh/` trên H196A và cài:
+2. Tải gói `h196a-prplmesh-6.0.1-r5-arm_cortex-a9-apks.tar.gz` từ GitHub Release `openwrt-antigravity`, giải nén vào `/tmp/` trên H196A và cài **không cần cờ `--allow-untrusted`**:
 
 ```sh
-cd /tmp/prplmesh
+cd /tmp/h196a-prplmesh-6.0.1-r5
 sha256sum -c sha256sums.txt
-apk add --allow-untrusted \
-  libstdcpp6-15.3.0-r5.apk \
-  libopenssl3-3.5.9-r2.apk \
-  libnl-core200-3.12.0-r2.apk \
-  libnl-genl200-3.12.0-r2.apk \
-  libnl-route200-3.12.0-r2.apk \
-  hostapd-utils-2026.12.03~96e58eab-r4.apk \
-  wpa-cli-2026.12.03~96e58eab-r4.apk \
-  prplmesh-agent-6.0.1-r5.apk
+cp h196a-openwrt.pem /etc/apk/keys/
+apk add --no-network -X ./packages.adb prplmesh-agent hostapd-utils wpa-cli
 ```
+*(Lệnh `cp h196a-openwrt.pem /etc/apk/keys/` chỉ cần làm 1 lần trên các máy đã flash firmware trước commit chứa khóa công khai; từ các bản firmware build sau, khóa đã có sẵn trong `/etc/apk/keys/`.)*
 
 Kiểm tra nhanh sau cài:
 ```sh

@@ -62,5 +62,28 @@ cp -f \
     bin/packages/arm_cortex-a9/base/wpa-cli-2026.12.03~96e58eab-r4.apk \
     "$out_dir/"
 
-(cd "$out_dir" && sha256sum *.apk > sha256sums.txt && cat sha256sums.txt)
-echo "Wrote H196A prplMesh 6.0.1 .apk bundle to $out_dir"
+(cd "$out_dir" && LC_ALL=C sha256sum *.apk > sha256sums-unsigned.txt)
+
+if [ -n "${SIGN_KEY:-}" ]; then
+    apk_bin="$tree/staging_dir/host/bin/apk"
+    pub_key="$out_dir/h196a-openwrt.pem"
+    openssl ec -in "$SIGN_KEY" -pubout -out "$pub_key" 2>/dev/null
+    tmp_keys=$(mktemp -d)
+    trap 'rm -rf "$tmp_keys"' EXIT
+    cp -f "$pub_key" "$tmp_keys/h196a-openwrt.pem"
+    (
+        cd "$out_dir"
+        for f in *.apk; do
+            "$apk_bin" adbsign --allow-untrusted --sign-key "$SIGN_KEY" "$f"
+        done
+        "$apk_bin" mkndx --keys-dir "$tmp_keys" --sign-key "$SIGN_KEY" --output packages.adb *.apk
+        "$apk_bin" verify --keys-dir "$tmp_keys" *.apk packages.adb
+        LC_ALL=C sha256sum *.apk packages.adb h196a-openwrt.pem > sha256sums.txt
+        cat sha256sums.txt
+    )
+    echo "Wrote SIGNED H196A prplMesh 6.0.1 .apk bundle to $out_dir"
+else
+    cp -f "$out_dir/sha256sums-unsigned.txt" "$out_dir/sha256sums.txt"
+    cat "$out_dir/sha256sums.txt"
+    echo "Wrote unsigned reproducible H196A prplMesh 6.0.1 .apk bundle to $out_dir"
+fi
