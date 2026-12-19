@@ -1,0 +1,106 @@
+--- a/common/beerocks/bcl/include/bcl/beerocks_defines.h
++++ b/common/beerocks/bcl/include/bcl/beerocks_defines.h
+@@ -559,7 +559,7 @@ constexpr int CHANNEL_SCAN_INVALID_PARAM
+ constexpr int PARAMETER_NOT_CONFIGURED = -1;
+ 
+ // array of allowed ifname prefix strings
+-static const char *const ifname_prefix_list[] = {"wlan", "wl"};
++static const char *const ifname_prefix_list[] = {"wlan", "wl", "phy"};
+ 
+ // string of separator characters delimiting the ifname prefix
+ static const char *const ifname_separators = ".-";
+--- a/common/beerocks/bcl/source/beerocks_utils.cpp
++++ b/common/beerocks/bcl/source/beerocks_utils.cpp
+@@ -106,6 +106,50 @@ std::string utils::get_prefix_from_iface
+     return result;
+ }
+ 
++static bool parse_openwrt_iface_ids(const std::string &iface, utils::sIfaceVapIds &ids)
++{
++    // Handle OpenWrt mac80211 interface names:
++    //   phy0-ap0, phy1-ap0, phy1-sta0, wl0-ap0, wl0.0-ap0, phy1-ap0.1
++    const char *prefixes[] = {"phy", "wl"};
++    for (const char *pfx : prefixes) {
++        std::string p(pfx);
++        if (iface.compare(0, p.size(), p) != 0) {
++            continue;
++        }
++        auto dash = iface.find('-', p.size());
++        if (dash == std::string::npos || dash == p.size()) {
++            continue;
++        }
++        std::string radio_part = iface.substr(p.size(), dash - p.size());
++        auto dot               = radio_part.find('.');
++        std::string radio_num  = (dot == std::string::npos) ? radio_part : radio_part.substr(0, dot);
++        if (radio_num.empty() || radio_num.find_first_not_of("0123456789") != std::string::npos) {
++            continue;
++        }
++        std::string tail = iface.substr(dash + 1);
++        auto tail_dot    = tail.rfind('.');
++        if (tail_dot != std::string::npos && tail_dot + 1 < tail.size()) {
++            tail = tail.substr(tail_dot + 1);
++        }
++        auto tail_digits = tail.find_first_of("0123456789");
++        if (tail_digits == std::string::npos) {
++            continue;
++        }
++        auto tail_end       = tail.find_first_not_of("0123456789", tail_digits);
++        std::string vap_str = tail.substr(tail_digits, tail_end - tail_digits);
++        int8_t vap_id       = string_utils::stoi(vap_str);
++        if ((vap_id < beerocks::IFACE_VAP_ID_MIN) || (vap_id > beerocks::IFACE_VAP_ID_MAX)) {
++            vap_id = beerocks::IFACE_RADIO_ID;
++        }
++        ids.iface_prefix = p;
++        ids.iface_sep    = '.';
++        ids.iface_id     = string_utils::stoi(radio_num);
++        ids.vap_id       = vap_id;
++        return true;
++    }
++    return false;
++}
++
+ utils::sIfaceVapIds utils::get_ids_from_iface_string(const std::string &iface)
+ {
+     utils::sIfaceVapIds ids;
+@@ -114,6 +158,10 @@ utils::sIfaceVapIds utils::get_ids_from_
+         return ids;
+     }
+ 
++    if (parse_openwrt_iface_ids(iface, ids)) {
++        return ids;
++    }
++
+     auto prefix_str = get_prefix_from_iface_string(iface);
+     if (!is_allowed_ifname_prefix(prefix_str)) {
+         LOG(ERROR) << "iface does not contain any allowed prefix, function input string: " << iface;
+@@ -177,6 +225,14 @@ std::string utils::get_iface_string_from
+     } else if (vap_id == iface_ids.vap_id) {
+         ifname = iface;
+     } else {
++        // Preserve OpenWrt phyX-apY / wlX.Y-apZ base names using "<iface>.<vap_id>"
++        // instead of dropping suffixes or returning an empty string.
++        if (iface.find('-') != std::string::npos) {
++            if (vap_id == beerocks::IFACE_RADIO_ID) {
++                return iface;
++            }
++            return iface + "." + std::to_string(vap_id);
++        }
+         ifname = iface_ids.iface_prefix + std::to_string(iface_ids.iface_id);
+         if (vap_id >= beerocks::IFACE_VAP_ID_MIN) {
+             ifname += iface_ids.iface_sep + std::to_string(vap_id);
+--- a/common/beerocks/bwl/nl80211/ap_wlan_hal_nl80211.cpp
++++ b/common/beerocks/bwl/nl80211/ap_wlan_hal_nl80211.cpp
+@@ -1338,8 +1338,11 @@ bool ap_wlan_hal_nl80211::process_nl8021
+         LOG(DEBUG) << "Could not find interface name.";
+     }
+ 
+-    auto vap_id    = get_vap_id_with_bss(interface);
+-    auto iface_ids = beerocks::utils::get_ids_from_iface_string(interface);
++    auto vap_id = get_vap_id_with_bss(interface);
++    beerocks::utils::sIfaceVapIds iface_ids;
++    if (vap_id < 0) {
++        iface_ids = beerocks::utils::get_ids_from_iface_string(interface);
++    }
+     if ((vap_id < 0) && (iface_ids.vap_id != beerocks::IFACE_RADIO_ID)) {
+         LOG(DEBUG) << "Unknown vap_id " << vap_id;
+     }

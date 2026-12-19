@@ -1,0 +1,166 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=prplmesh-stock
+PKG_VERSION:=6.0.1
+PKG_RELEASE:=5
+PKG_SOURCE:=prplMesh-$(PKG_VERSION).tar.gz
+PKG_SOURCE_URL:=https://gitlab.com/prpl-foundation/prplmesh/prplMesh/-/archive/$(PKG_VERSION)/
+PKG_HASH:=68602c7bdf521de1797c0e58e66bb45cf105726dfd5a75d8429038012e19a702
+PKG_BUILD_DIR:=$(BUILD_DIR)/prplMesh-$(PKG_VERSION)
+
+HOSTAPD_SOURCE_DATE:=2026.12.03
+HOSTAPD_SOURCE_VERSION:=96e58eab
+HOSTAPD_SOURCE:=hostapd-$(HOSTAPD_SOURCE_DATE)~$(HOSTAPD_SOURCE_VERSION).tar.zst
+HOSTAPD_BUILD_ROOT:=$(BUILD_DIR)/$(PKG_NAME)-hostapd-source
+HOSTAPD_BUILD_DIR:=$(HOSTAPD_BUILD_ROOT)/hostapd-$(HOSTAPD_SOURCE_DATE)~$(HOSTAPD_SOURCE_VERSION)
+HOSTAPD_OPENWRT_CTRL_PATCH:=$(CURDIR)/files/610-hostapd_cli_ujail_permission.patch
+HOSTAPD_WPA_CTRL_HASHER:=$(STAGING_DIR_HOST)/bin/mkhash
+HOSTAPD_WPA_CTRL_RAW_SHA256:=482839d354b9c53e19e6a766ff5be054980607dd94e53efee9762dbda40f0f26
+HOSTAPD_WPA_CTRL_PATCHED_SHA256:=ad925b710901b3f2f2188afdab5a7f181913e48b159a824c30e0c19d2acd53fa
+
+PKG_LICENSE:=BSD-2-Clause-Patent BSD-3-Clause ISC MIT
+PKG_LICENSE_FILES:=LICENSE LICENSES/BSD-3-Clause.txt LICENSES/ISC.txt LICENSES/MIT.txt LICENSES/hostapd-COPYING
+PKG_MAINTAINER:=h196a-openwrt
+
+PKG_BUILD_PARALLEL:=1
+PKG_INSTALL:=1
+CMAKE_BINARY_SUBDIR:=build-openwrt-stock
+
+include $(INCLUDE_DIR)/package.mk
+include $(INCLUDE_DIR)/cmake.mk
+
+define Package/prplmesh-stock/Default
+  SECTION:=net
+  CATEGORY:=Network
+  URL:=https://github.com/gianguyen14/h196a-openwrt
+  DEPENDS:=+libstdcpp +libpthread +librt +libjson-c +libopenssl +libnl-core +libnl-genl +libnl-route +libuci +libubus +libubox
+endef
+
+define Package/prplmesh-stock
+  $(call Package/prplmesh-stock/Default)
+  TITLE:=prplMesh 6.0.1 Controller+Agent for stock OpenWrt UCI and nl80211
+endef
+
+define Package/prplmesh-agent
+  $(call Package/prplmesh-stock/Default)
+  TITLE:=prplMesh 6.0.1 Agent-only (low-flash/RAM) for H196A V9
+  CONFLICTS:=prplmesh-stock
+endef
+
+define Package/prplmesh-stock/description
+  prplMesh 6.0.1 Controller and Agent for stock OpenWrt UCI/ubus and nl80211
+  with OpenWrt phyX-apY interface parsing and luci-rpc DHCP backend.
+endef
+
+define Package/prplmesh-agent/description
+  prplMesh 6.0.1 Agent-only package (omits beerocks_controller) sized for
+  128 MiB RAM / 16 MiB overlay devices such as ZTE ZXHN H196A V9.
+endef
+
+define Package/prplmesh-stock/conffiles
+/etc/config/prplmesh
+/etc/prplmesh/beerocks_agent.conf
+/etc/prplmesh/beerocks_controller.conf
+/etc/prplmesh/framework_logging.conf
+endef
+
+define Package/prplmesh-agent/conffiles
+/etc/config/prplmesh
+/etc/prplmesh/beerocks_agent.conf
+/etc/prplmesh/framework_logging.conf
+endef
+
+TARGET_CXXFLAGS += \
+	-Wno-error=deprecated-declarations \
+	-Wno-error=ignored-attributes \
+	-Wno-error=changes-meaning \
+	-Wno-error=dangling-reference
+
+CMAKE_OPTIONS += \
+	-DTARGET_PLATFORM=openwrt \
+	-DTARGET_PLATFORM_TYPE=stock \
+	-DBWL_TYPE=NL80211 \
+	-DENABLE_NBAPI=OFF \
+	-DUSE_PRPLMESH_WHM=OFF \
+	-DPRPLMESH_STOCK_OPENWRT_UCI=ON \
+	-DBUILD_AGENT=ON \
+	-DBUILD_CONTROLLER=ON \
+	-DBUILD_TESTS=OFF \
+	-DPRPLMESH_VERSION=$(PKG_VERSION) \
+	-DPRPLMESH_REVISION=h196a-openwrt-5 \
+	-DBUILD_DATE=2026-12-19_00-00-00 \
+	-DCMAKE_INSTALL_PREFIX=/opt/prplmesh \
+	-DPLATFORM_BUILD_DIR=$(BUILD_DIR) \
+	-DPLATFORM_STAGING_DIR=$(STAGING_DIR) \
+	-DPLATFORM_INCLUDE_DIR=$(STAGING_DIR)/usr/include \
+	-DPython3_EXECUTABLE=$(STAGING_DIR_HOST)/bin/python3 \
+	-DHOSTAPD_INCLUDE_DIR=$(HOSTAPD_BUILD_DIR)
+
+define Build/Prepare
+	$(call Build/Prepare/Default)
+	test "$(HOSTAPD_BUILD_ROOT)" = "$(BUILD_DIR)/$(PKG_NAME)-hostapd-source"
+	rm -rf -- "$(HOSTAPD_BUILD_ROOT)"
+	mkdir -p "$(HOSTAPD_BUILD_ROOT)"
+	$(STAGING_DIR_HOST)/bin/zstdcat $(DL_DIR)/$(HOSTAPD_SOURCE) | \
+		$(TAR) -C "$(HOSTAPD_BUILD_ROOT)" -xf -
+	test -f "$(HOSTAPD_BUILD_DIR)/src/common/wpa_ctrl.h"
+	test -f "$(HOSTAPD_OPENWRT_CTRL_PATCH)"
+	test -x "$(HOSTAPD_WPA_CTRL_HASHER)"
+	$(HOSTAPD_WPA_CTRL_HASHER) sha256 "$(HOSTAPD_BUILD_DIR)/src/common/wpa_ctrl.c" | \
+		grep -qxF "$(HOSTAPD_WPA_CTRL_RAW_SHA256)"
+	$(PATCH) -d "$(HOSTAPD_BUILD_DIR)" -p1 --forward < "$(HOSTAPD_OPENWRT_CTRL_PATCH)"
+	$(HOSTAPD_WPA_CTRL_HASHER) sha256 "$(HOSTAPD_BUILD_DIR)/src/common/wpa_ctrl.c" | \
+		grep -qxF "$(HOSTAPD_WPA_CTRL_PATCHED_SHA256)"
+	test -f "$(HOSTAPD_BUILD_DIR)/COPYING"
+	$(INSTALL_DATA) "$(HOSTAPD_BUILD_DIR)/COPYING" "$(PKG_BUILD_DIR)/LICENSES/hostapd-COPYING"
+endef
+
+define Build/Clean
+	test "$(HOSTAPD_BUILD_ROOT)" = "$(BUILD_DIR)/$(PKG_NAME)-hostapd-source"
+	rm -rf -- "$(HOSTAPD_BUILD_ROOT)"
+endef
+
+define Package/prplmesh-stock/install
+	$(INSTALL_DIR) $(1)/opt/prplmesh $(1)/usr/lib $(1)/etc/init.d $(1)/etc/config $(1)/etc/prplmesh $(1)/opt/prplmesh/config
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/bin $(1)/opt/prplmesh/
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/scripts $(1)/opt/prplmesh/
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/share $(1)/opt/prplmesh/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/opt/prplmesh/config/version $(1)/opt/prplmesh/config/version
+	$(INSTALL_CONF) $(PKG_INSTALL_DIR)/opt/prplmesh/config/*.conf $(1)/etc/prplmesh/
+	sed -i -e 's|^log_global_size=.*|log_global_size=200000|' \
+	       -e 's|^log_global_levels=.*|log_global_levels=error,warning,fatal|' \
+	       -e 's|^ucc_listener_port=.*|ucc_listener_port=0|' \
+	       $(1)/etc/prplmesh/beerocks_agent.conf $(1)/etc/prplmesh/beerocks_controller.conf
+	$(LN) /etc/prplmesh/beerocks_agent.conf $(1)/opt/prplmesh/config/beerocks_agent.conf
+	$(LN) /etc/prplmesh/beerocks_controller.conf $(1)/opt/prplmesh/config/beerocks_controller.conf
+	$(LN) /etc/prplmesh/framework_logging.conf $(1)/opt/prplmesh/config/framework_logging.conf
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/lib/*.so* $(1)/usr/lib/
+	$(INSTALL_BIN) ./files/prplmesh.init $(1)/etc/init.d/prplmesh
+	$(INSTALL_CONF) ./files/prplmesh.config $(1)/etc/config/prplmesh
+endef
+
+define Package/prplmesh-agent/install
+	$(INSTALL_DIR) $(1)/opt/prplmesh/bin $(1)/usr/lib $(1)/etc/init.d $(1)/etc/config $(1)/etc/prplmesh $(1)/opt/prplmesh/config
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/opt/prplmesh/bin/ieee1905_transport $(1)/opt/prplmesh/bin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/opt/prplmesh/bin/beerocks_agent $(1)/opt/prplmesh/bin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/opt/prplmesh/bin/beerocks_fronthaul $(1)/opt/prplmesh/bin/
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/scripts $(1)/opt/prplmesh/
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/share $(1)/opt/prplmesh/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/opt/prplmesh/config/version $(1)/opt/prplmesh/config/version
+	$(INSTALL_CONF) $(PKG_INSTALL_DIR)/opt/prplmesh/config/beerocks_agent.conf $(1)/etc/prplmesh/
+	$(INSTALL_CONF) $(PKG_INSTALL_DIR)/opt/prplmesh/config/framework_logging.conf $(1)/etc/prplmesh/
+	sed -i -e 's|^log_global_size=.*|log_global_size=200000|' \
+	       -e 's|^log_global_levels=.*|log_global_levels=error,warning,fatal|' \
+	       -e 's|^ucc_listener_port=.*|ucc_listener_port=0|' \
+	       -e 's|^enable_repeater_mode=.*|enable_repeater_mode=1|' \
+	       $(1)/etc/prplmesh/beerocks_agent.conf
+	$(LN) /etc/prplmesh/beerocks_agent.conf $(1)/opt/prplmesh/config/beerocks_agent.conf
+	$(LN) /etc/prplmesh/framework_logging.conf $(1)/opt/prplmesh/config/framework_logging.conf
+	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/lib/*.so* $(1)/usr/lib/
+	rm -f $(1)/usr/lib/libbml.so*
+	$(INSTALL_BIN) ./files/prplmesh.init $(1)/etc/init.d/prplmesh
+	$(INSTALL_CONF) ./files/prplmesh.config $(1)/etc/config/prplmesh
+endef
+
+$(eval $(call BuildPackage,prplmesh-stock))
+$(eval $(call BuildPackage,prplmesh-agent))

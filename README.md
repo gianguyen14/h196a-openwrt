@@ -81,6 +81,7 @@ python3 scripts/check-full.py ../openwrt-h196a/bin/targets/sanechips/generic
 ## Tài liệu kỹ thuật & kiểm định
 
 - [Hướng dẫn nạp, nâng cấp, bật HW-NAT & quay về stock](docs/FLASHING.md)
+- [EasyMesh (prplMesh 6.0.1) — backhaul 5 GHz không dây](docs/EASYMESH-PRPLMESH.md)
 - [Tăng tốc NAT phần cứng (IPv4 PPE) và phép thử fw4](docs/HW-NAT.md)
 - [Báo cáo kỹ thuật ZTE H196A V9 & phân tích phần cứng](docs/Bao-cao-ZTE-H196A-V9-OpenWrt.md)
 - [Đối chiếu 5 bản dump SPI-NAND (C3, C6, C10, C13, C18)](docs/NAND-dumps.md)

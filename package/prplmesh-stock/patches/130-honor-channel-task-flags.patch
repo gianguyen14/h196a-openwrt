@@ -1,0 +1,11 @@
+--- a/controller/src/beerocks/master/db/db.h
++++ b/controller/src/beerocks/master/db/db.h
+@@ -392,6 +392,8 @@ public:
+         settings.health_check &= config_.load_health_check;
+         settings.service_fairness &= config_.load_service_fairness;
+         settings.daisy_chaining_disabled &= config_.daisy_chaining_disabled;
++        settings.channel_select_task &= config_.load_channel_select_task;
++        settings.dynamic_channel_select_task &= config_.load_dynamic_channel_select_task;
+     }
+     ~db(){};
+ 
