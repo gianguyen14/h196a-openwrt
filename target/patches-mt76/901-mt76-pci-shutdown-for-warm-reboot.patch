@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: H196A OpenWrt Port <h196a@openwrt.local>
+Date: Sat, 19 Dec 2026 13:00:00 +0700
+Subject: [PATCH] wifi: mt76: add PCI shutdown handlers for mt7603 and mt7615
+ (mt7663)
+
+Neither mt7603 nor mt7615 registers a PCI .shutdown callback (unlike
+mt7921/mt7925). On warm reboot (reboot / sysupgrade) on ZTE ZXHN H196A V9,
+leaving MT7603E and MT7663 DMA and MCU firmware running across SoC warm
+reset causes the next boot to hang when kmodloader probes the Wi-Fi
+drivers in S10boot.
+
+Follow the mt7921/mt7925 pattern: stop the driver cleanly (restarting the
+MCU back to ROM and stopping WPDMA), free the IRQ, and clear PCI bus
+mastering on shutdown.
+---
+--- a/mt7603/pci.c
++++ b/mt7603/pci.c
+@@ -71,6 +71,21 @@ mt76pci_remove(struct pci_dev *pdev)
+ 	mt7603_unregister_device(dev);
+ }
+ 
++static void
++mt76pci_shutdown(struct pci_dev *pdev)
++{
++	struct mt76_dev *mdev = pci_get_drvdata(pdev);
++	struct mt7603_dev *dev;
++
++	if (!mdev)
++		return;
++
++	dev = container_of(mdev, struct mt7603_dev, mt76);
++	mt7603_unregister_device(dev);
++	devm_free_irq(&pdev->dev, pdev->irq, dev);
++	pci_clear_master(pdev);
++}
++
+ MODULE_DEVICE_TABLE(pci, mt76pci_device_table);
+ MODULE_FIRMWARE(MT7603_FIRMWARE_E1);
+ MODULE_FIRMWARE(MT7603_FIRMWARE_E2);
+@@ -80,4 +95,5 @@ struct pci_driver mt7603_pci_driver = {
+ 	.id_table	= mt76pci_device_table,
+ 	.probe		= mt76pci_probe,
+ 	.remove		= mt76pci_remove,
++	.shutdown	= mt76pci_shutdown,
+ };
+--- a/mt7615/pci.c
++++ b/mt7615/pci.c
+@@ -68,6 +68,15 @@ static void mt7615_pci_remove(struct pci
+ 	pci_free_irq_vectors(pdev);
+ }
+ 
++static void mt7615_pci_shutdown(struct pci_dev *pdev)
++{
++	if (!pci_get_drvdata(pdev))
++		return;
++
++	mt7615_pci_remove(pdev);
++	pci_clear_master(pdev);
++}
++
+ #ifdef CONFIG_PM
+ static int mt7615_pci_suspend(struct pci_dev *pdev, pm_message_t state)
+ {
+@@ -190,6 +199,7 @@ struct pci_driver mt7615_pci_driver = {
+ 	.id_table	= mt7615_pci_device_table,
+ 	.probe		= mt7615_pci_probe,
+ 	.remove		= mt7615_pci_remove,
++	.shutdown	= mt7615_pci_shutdown,
+ #ifdef CONFIG_PM
+ 	.suspend	= mt7615_pci_suspend,
+ 	.resume		= mt7615_pci_resume,

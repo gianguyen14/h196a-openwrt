@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: H196A OpenWrt Port <h196a@openwrt.local>
+Date: Sat, 19 Dec 2026 13:00:00 +0700
+Subject: [PATCH] PCI: zx279128s: add shutdown handler to quiesce RC and assert
+ PERST# before warm reboot
+
+On ZTE ZXHN H196A V9 (MT7663 + MT7603E behind pcie0/pcie1), warm reboots
+via syscon-reboot (topcrm+0x44=1) keep 3.3V power applied to both Wi-Fi
+endpoints. Without quiescing the PCIe controllers and asserting the
+endpoint reset GPIOs before SoC reset, warm reboot leaves the PCIe Wi-Fi
+chips wedged so kmodloader hangs during S10boot before network/LAN comes
+up (while a cold power cycle boots cleanly every time).
+
+Store the controller pointer in drvdata and add a platform .shutdown
+handler that disables CTRL_CFG_EN, asserts the PCIe core reset, powers
+down the PCIe PHY, and asserts PERST# (reset/enable GPIOs) low before
+the SoC restarts.
+---
+--- a/drivers/pci/controller/dwc/pcie-zx279128s.c
++++ b/drivers/pci/controller/dwc/pcie-zx279128s.c
+@@ -324,9 +324,34 @@
+ 
+ 	zx279128s_pcie_lock_cfg_reads(pcie);
+ 
++	platform_set_drvdata(pdev, pcie);
++
+ 	return 0;
+ }
+ 
++static void zx279128s_pcie_shutdown(struct platform_device *pdev)
++{
++	struct zx279128s_pcie *pcie = platform_get_drvdata(pdev);
++
++	if (!pcie)
++		return;
++
++	writel(readl(pcie->ctrl + CTRL_CFG) & ~CTRL_CFG_EN,
++	       pcie->ctrl + CTRL_CFG);
++
++	mutex_lock(&zx279128s_board_lock);
++	reset_control_assert(pcie->rst);
++	phy_power_off(pcie->phy);
++	phy_exit(pcie->phy);
++	if (pcie->reset)
++		gpiod_set_value_cansleep(pcie->reset, 1);
++	if (pcie->enable)
++		gpiod_set_value_cansleep(pcie->enable, 0);
++	if (pcie->reset || pcie->enable)
++		msleep(20);
++	mutex_unlock(&zx279128s_board_lock);
++}
++
+ static const struct of_device_id zx279128s_pcie_of_match[] = {
+ 	{ .compatible = "zte,zx279128s-pcie" },
+ 	{ }
+@@ -334,6 +359,7 @@
+ 
+ static struct platform_driver zx279128s_pcie_driver = {
+ 	.probe = zx279128s_pcie_probe,
++	.shutdown = zx279128s_pcie_shutdown,
+ 	.driver = {
+ 		.name = "zx279128s-pcie",
+ 		.of_match_table = zx279128s_pcie_of_match,

@@ -49,7 +49,7 @@ mkdir -p "$target/base-files" "$target/scripts" "$target/files/drivers/mtd/parse
 cp "$project/target/image/Makefile" "$target/image/Makefile"
 cp "$project/target/dts/"*.dts "$target/dts/"
 cp "$project/target/files/drivers/mtd/parsers/zte_dualslot.c" "$target/files/drivers/mtd/parsers/"
-cp "$project/target/patches-6.18/900-mtd-parsers-add-zte-dualslot.patch" "$target/patches-6.18/"
+cp "$project/target/patches-6.18/"*.patch "$target/patches-6.18/"
 cp "$project/target/patches-mt76/"*.patch package/kernel/mt76/patches/
 cp -a "$project/target/base-files/." "$target/base-files/"
 chmod +x "$target/base-files/etc/board.d/01_leds" \
